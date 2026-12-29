@@ -26,16 +26,16 @@ const LINE_TYPES = [
   "其他",
 ];
 const LINE_ALIASES = [
-  ["优越代码伤害", ["优越代码伤害", "优越代码", "优越伤害", "elemental damage", "elemental dmg", "ele dmg"]],
-  ["最大装弹数", ["最大装弹数", "最大装弹", "装弹数", "max ammo", "maximum ammo"]],
+  ["优越代码伤害", ["优越代码伤害", "优越代码", "优越伤害", "優越代碼傷害", "優越代碼", "優越傷害", "elemental damage", "elemental dmg", "ele dmg"]],
+  ["最大装弹数", ["最大装弹数", "最大装弹", "装弹数", "最大裝彈數", "最大裝彈", "裝彈數", "max ammo", "maximum ammo"]],
   ["蓄力速度", ["蓄力速度", "charge speed"]],
   ["蓄力伤害", ["蓄力伤害", "charge damage", "charge dmg"]],
-  ["暴击伤害", ["暴击伤害", "critical damage", "critical dmg", "crit damage", "crit dmg"]],
-  ["暴击率", ["暴击率", "暴击概率", "critical rate", "crit rate"]],
-  ["攻击力", ["攻击力", "攻击", "atk"]],
-  ["命中率", ["命中率", "hit rate"]],
-  ["防御力", ["防御力", "防御", "def"]],
-  ["最大生命值", ["最大生命值", "最大生命", "生命值", "max hp", "maximum hp"]],
+  ["暴击伤害", ["暴击伤害", "暴擊傷害", "critical damage", "critical dmg", "crit damage", "crit dmg"]],
+  ["暴击率", ["暴击率", "暴击概率", "暴擊率", "暴擊機率", "critical rate", "crit rate"]],
+  ["攻击力", ["攻击力", "攻击", "攻擊力", "攻擊", "atk"]],
+  ["命中率", ["命中率", "命中率", "hit rate"]],
+  ["防御力", ["防御力", "防御", "防禦力", "防禦", "def"]],
+  ["最大生命值", ["最大生命值", "最大生命", "生命值", "最大生命值", "生命值", "max hp", "maximum hp"]],
 ];
 
 const els = {
@@ -571,7 +571,7 @@ async function recognizeLocally(item) {
     await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
   }
   if (!ocrWorker) {
-    ocrWorker = await window.Tesseract.createWorker(["chi_sim", "eng"], 1, {
+    ocrWorker = await window.Tesseract.createWorker(["chi_sim", "chi_tra", "eng"], 1, {
       logger: (message) => {
         if (message.status === "recognizing text") {
           item.progress = message.progress || 0;
@@ -778,7 +778,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.2.0",
+    version: "0.2.1",
     exportedAt: new Date().toISOString(),
     characters,
   };
