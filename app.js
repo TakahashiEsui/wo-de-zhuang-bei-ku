@@ -598,7 +598,8 @@ async function recognizeLocally(item) {
     });
     ocrWorker.__langs = langs.join("+");
   }
-  const { data } = await ocrWorker.recognize(item.blob);
+  const prepared = await prepareForOcr(item.blob).catch(() => item.blob);
+  const { data } = await ocrWorker.recognize(prepared);
   const rawText = data.text || "";
   const page = parseEquipmentPage(rawText);
   return {
@@ -609,6 +610,23 @@ async function recognizeLocally(item) {
     rawText,
     source: "local",
   };
+}
+
+// 识别前先把图放大、提对比度、锐化：游戏字体花，小字直接认全是糊的，放大以后数值准很多
+async function prepareForOcr(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(3, Math.max(1, 2400 / bitmap.width));
+  if (scale <= 1.05) { bitmap.close(); return blob; }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  try { ctx.filter = "contrast(1.15) saturate(1.1)"; } catch { /* 老浏览器不支持就算了 */ }
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve) => canvas.toBlob((out) => resolve(out || blob), "image/jpeg", 0.95));
 }
 
 async function blobToDataUrl(blob, maxWidth = 1600) {
@@ -848,7 +866,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.3.1",
+    version: "0.3.2",
     exportedAt: new Date().toISOString(),
     characters,
   };
