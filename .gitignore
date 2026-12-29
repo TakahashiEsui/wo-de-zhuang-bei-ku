@@ -1,0 +1,10 @@
+# 密钥和私人数据不要进仓库
+.env
+.env.*
+*.key
+*.pem
+*secret*
+*token*
+backup*.json
+*-backup.json
+.DS_Store

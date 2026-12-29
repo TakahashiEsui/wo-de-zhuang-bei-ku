@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7ec8f7">
+  <title>我的装备库</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>我的装备库</h1>
+      <p>妮姬词条总汇 · 软件版 v0.1.0</p>
+    </div>
+    <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
+  </header>
+
+  <main>
+    <section class="toolbar" aria-label="工具">
+      <label class="search">
+        <span>搜角色</span>
+        <input id="searchInput" type="search" placeholder="输入角色名">
+      </label>
+      <div class="toolbar-actions">
+        <button id="sampleBtn" type="button">载入示例</button>
+        <button id="exportBtn" type="button">导出备份</button>
+        <label class="file-button">
+          导入备份
+          <input id="importInput" type="file" accept="application/json,.json" hidden>
+        </label>
+      </div>
+      <p class="hint">数据只存在当前浏览器本地。换手机或清浏览器前，先导出备份。</p>
+    </section>
+
+    <section id="emptyState" class="empty" hidden>
+      <h2>还没有角色</h2>
+      <p>先添加一个你最常用的妮姬，把四件装备的词条录进去。洗了词条以后，只改那一件就行。</p>
+      <button id="emptyAddBtn" class="primary" type="button">添加第一个角色</button>
+    </section>
+
+    <section id="characterList" class="character-list" aria-live="polite"></section>
+  </main>
+
+  <dialog id="editorDialog">
+    <form id="editorForm" method="dialog">
+      <div class="dialog-head">
+        <h2 id="editorTitle">添加角色</h2>
+        <button id="closeEditorBtn" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <label>
+        角色名
+        <input id="nameInput" required maxlength="40" placeholder="比如：红莲">
+      </label>
+
+      <fieldset>
+        <legend>想要的词条（可多选）</legend>
+        <div id="desiredTypes" class="chips"></div>
+      </fieldset>
+
+      <div id="piecesEditor"></div>
+
+      <label>
+        备注
+        <textarea id="noteInput" rows="2" maxlength="200" placeholder="比如：下次优先洗鞋子"></textarea>
+      </label>
+
+      <div class="dialog-actions">
+        <button id="deleteCharacterBtn" class="danger" type="button" hidden>删除角色</button>
+        <span></span>
+        <button id="cancelEditorBtn" type="button">取消</button>
+        <button class="primary" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
