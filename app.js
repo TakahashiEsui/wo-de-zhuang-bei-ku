@@ -32,9 +32,9 @@ const LINE_ALIASES = [
   ["蓄力伤害", ["蓄力伤害", "charge damage", "charge dmg"]],
   ["暴击伤害", ["暴击伤害", "暴擊傷害", "critical damage", "critical dmg", "crit damage", "crit dmg"]],
   ["暴击率", ["暴击率", "暴击概率", "暴擊率", "暴擊機率", "critical rate", "crit rate"]],
-  ["攻击力", ["攻击力", "攻击", "攻擊力", "攻擊", "atk"]],
+  ["攻击力", ["攻击力", "攻擊力", "atk"]],
   ["命中率", ["命中率", "命中率", "hit rate"]],
-  ["防御力", ["防御力", "防御", "防禦力", "防禦", "def"]],
+  ["防御力", ["防御力", "防禦力", "def"]],
   ["最大生命值", ["最大生命值", "最大生命", "生命值", "最大生命值", "生命值", "max hp", "maximum hp"]],
 ];
 
@@ -388,9 +388,15 @@ function renderQueue() {
   els.queueList.innerHTML = queueItems.map((item) => {
     const result = item.result || {};
     const lines = Array.isArray(result.lines) ? result.lines : [];
-    const parsed = lines.length
-      ? lines.map((line) => `${line.type}${line.tier !== "" && line.tier != null ? ` ${line.tier}档` : ""}${line.value !== "" && line.value != null ? ` ${formatValue(Number(line.value))}%` : ""}`).join("；")
-      : "没认出词条，可以看原图手动填";
+    const formatLine = (line) => `${line.type}${line.tier !== "" && line.tier != null ? ` ${line.tier}档` : ""}${line.value !== "" && line.value != null ? ` ${formatValue(Number(line.value))}%` : ""}`;
+    const parsed = result.pieces
+      ? PIECES.map((piece) => {
+          const pieceLines = result.pieces[piece.key] || [];
+          return `${piece.name}：${pieceLines.length ? pieceLines.map(formatLine).join("、") : "没认出"}`;
+        }).join("；")
+      : lines.length
+        ? lines.map(formatLine).join("；")
+        : "没认出词条，可以看原图手动填";
     const sameServer = characters.filter((c) => c.server === item.server);
     const characterOptions = ['<option value="">新建角色</option>']
       .concat(sameServer.map((c) =>
@@ -409,7 +415,9 @@ function renderQueue() {
           ${result.characterName ? `<p>疑似角色：${escapeHtml(result.characterName)}</p>` : ""}
           <div class="queue-controls">
             <label>存到哪个角色<select data-role="character">${characterOptions}</select></label>
-            <label>这是哪件装备<select data-role="piece">${pieceOptions}</select></label>
+            ${result.pieces
+              ? "<label>四件装备已自动分好，确认后一起存</label>"
+              : `<label>这是哪件装备<select data-role="piece">${pieceOptions}</select></label>`}
           </div>
           <details><summary>看识别原文</summary><pre>${escapeHtml(result.rawText || "")}</pre></details>
           <div class="queue-actions">
@@ -454,15 +462,22 @@ async function handleQueueAction(id, action, card) {
   }
   if (action === "confirm") {
     const characterId = card.querySelector('[data-role="character"]').value;
-    const pieceKey = card.querySelector('[data-role="piece"]').value;
-    const lines = (item.result?.lines || []).slice(0, 3).map(normalizeLine).filter(Boolean);
     let draft;
     if (characterId) {
       draft = structuredClone(characters.find((c) => c.id === characterId));
     } else {
       draft = emptyCharacter(item.result?.characterName || "", item.server);
     }
-    draft.pieces[pieceKey].lines = lines;
+    if (item.result?.pieces) {
+      for (const piece of PIECES) {
+        draft.pieces[piece.key].lines = (item.result.pieces[piece.key] || [])
+          .slice(0, 3).map(normalizeLine).filter(Boolean);
+      }
+    } else {
+      const pieceKey = card.querySelector('[data-role="piece"]').value;
+      draft.pieces[pieceKey].lines = (item.result?.lines || [])
+        .slice(0, 3).map(normalizeLine).filter(Boolean);
+    }
     openEditor(characterId || null, draft, id);
   }
 }
@@ -582,10 +597,12 @@ async function recognizeLocally(item) {
   }
   const { data } = await ocrWorker.recognize(item.blob);
   const rawText = data.text || "";
+  const page = parseEquipmentPage(rawText);
   return {
-    characterName: "",
+    characterName: page?.characterName || "",
     piece: guessPiece(rawText),
-    lines: parseLinesFromText(rawText),
+    pieces: page?.pieces || null,
+    lines: page ? Object.values(page.pieces).flat() : parseLinesFromText(rawText),
     rawText,
     source: "local",
   };
@@ -607,7 +624,7 @@ async function recognizeWithAi(item) {
   const base = settings.baseUrl.replace(/\/$/, "");
   const prompt = [
     "这是游戏《胜利女神：妮姬》的一张装备截图。请只输出 JSON，不要解释。",
-    '格式：{"characterName":"角色名或空字符串","piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"rawText":"截图里和词条有关的原文"}',
+    '格式：{"characterName":"角色名或空字符串","piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"pieces":{"head":[],"body":[],"arm":[],"leg":[]},"rawText":"截图里和词条有关的原文"}。如果截图里有四件装备，就把每件的词条分别填进 pieces，顺序按头、甲、手、鞋判断；只有一件时 pieces 留空数组，词条填 lines。',
     `词条种类只能从这些里选：${LINE_TYPES.join("、")}。`,
     "看不清就留空，不要编。最多 3 条词条。",
   ].join("\n");
@@ -635,11 +652,19 @@ async function recognizeWithAi(item) {
   const jsonText = text.match(/\{[\s\S]*\}/)?.[0];
   if (!jsonText) throw new Error("AI 没按格式回复");
   const parsed = JSON.parse(jsonText);
+  const aiPieces = parsed.pieces && PIECES.some((p) => Array.isArray(parsed.pieces[p.key]) && parsed.pieces[p.key].length)
+    ? Object.fromEntries(PIECES.map((p) => [p.key,
+        (Array.isArray(parsed.pieces[p.key]) ? parsed.pieces[p.key] : []).slice(0, 3)
+          .map(normalizeLine).filter(Boolean)]))
+    : null;
   return {
     characterName: String(parsed.characterName || ""),
     piece: PIECES.some((p) => p.key === parsed.piece) ? parsed.piece : guessPiece(text),
-    lines: (Array.isArray(parsed.lines) ? parsed.lines : []).slice(0, 3)
-      .map(normalizeLine).filter(Boolean),
+    pieces: aiPieces,
+    lines: aiPieces
+      ? Object.values(aiPieces).flat()
+      : (Array.isArray(parsed.lines) ? parsed.lines : []).slice(0, 3)
+          .map(normalizeLine).filter(Boolean),
     rawText: String(parsed.rawText || text),
     source: "ai",
   };
@@ -670,19 +695,51 @@ function parseLinesFromText(text) {
           tier: "",
           value: valueMatch ? Number(valueMatch[1]) : "",
           index,
+          length: alias.length,
         });
         from = index + alias.length;
       }
     }
   }
-  found.sort((a, b) => a.index - b.index);
+  // 长词条名优先：「攻擊力增加」认成攻击力以后，里面的「攻擊」就不再重复认一遍
+  const accepted = [];
+  for (const line of [...found].sort((a, b) => b.length - a.length)) {
+    const overlaps = accepted.some((other) =>
+      line.index < other.index + other.length && other.index < line.index + line.length);
+    if (!overlaps) accepted.push(line);
+  }
+  accepted.sort((a, b) => a.index - b.index);
   const deduped = [];
-  for (const line of found) {
+  for (const line of accepted) {
     const last = deduped[deduped.length - 1];
     if (last && last.type === line.type && Math.abs(last.index - line.index) < 24) continue;
     deduped.push(line);
   }
   return deduped.slice(0, 12).map(({ type, tier, value }) => ({ type, tier, value }));
+}
+
+// 社区装备页整页截图：一张图里四件装备都在，顺序是头、甲、手、鞋。
+// 每件都有「改造装备效果」这一块，照着它把四件拆开，顶部的总汇数值不重复算。
+function parseEquipmentPage(text) {
+  const marker = /改造[裝装]備效果|改造装备效果|效果[數数]值[將将]在[進进]入[戰战][鬥斗]時生效|效果数值将在进入战斗时生效/g;
+  const starts = [];
+  for (const match of text.matchAll(marker)) {
+    // 每件装备里两个标记挨得很近，只算一个分界
+    if (!starts.length || match.index - starts[starts.length - 1] > 80) starts.push(match.index);
+  }
+  if (starts.length < 2) return null;
+  const order = ["head", "body", "arm", "leg"];
+  const pieces = { head: [], arm: [], body: [], leg: [] };
+  starts.slice(0, 4).forEach((start, index) => {
+    const end = starts[index + 1] ?? text.length;
+    pieces[order[index]] = parseLinesFromText(text.slice(start, end)).slice(0, 3);
+  });
+  if (!Object.values(pieces).some((lines) => lines.length)) return null;
+  const firstLines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
+  const characterName = firstLines.find((line) =>
+    line.length >= 2 && line.length <= 8 && !/[0-9%<>]/.test(line) &&
+    !/裝備|装备|技能|收藏|魔方|體力|体力|攻擊|攻击|防禦|防御/.test(line)) || "";
+  return { characterName, pieces };
 }
 
 /* ---------- 事件 ---------- */
@@ -778,7 +835,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.2.1",
+    version: "0.3.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
