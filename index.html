@@ -13,12 +13,42 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.1.0</p>
+      <p>妮姬词条总汇 · 软件版 v0.2.0</p>
     </div>
     <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
   </header>
 
   <main>
+    <nav class="server-tabs" aria-label="服务器分区">
+      <button type="button" data-server-tab="all">全部</button>
+      <button type="button" data-server-tab="cn">国服</button>
+      <button type="button" data-server-tab="global">国际服</button>
+    </nav>
+
+    <section class="upload-card" id="uploadCard" aria-label="截图识别">
+      <div>
+        <h2>截图识别</h2>
+        <p>一次选多张截图，扔进来就会排队慢慢识别。你可以先去干别的，识别完会放在下面等你确认。页面关掉会暂停，重新打开会接着处理。</p>
+      </div>
+      <div class="upload-actions">
+        <label class="primary file-button big">
+          一键上传截图
+          <input id="screenshotInput" type="file" accept="image/*" multiple hidden>
+        </label>
+        <button id="settingsBtn" type="button">识别设置</button>
+        <button id="installBtn" type="button" hidden>加到桌面</button>
+      </div>
+      <p class="hint" id="uploadHint">默认用本地识别，截图不离开手机；第一次要下载中文识别包，会慢一点。也可以在识别设置里接能看图的 AI，识别会更准。</p>
+    </section>
+
+    <section id="queueSection" class="queue-section" hidden>
+      <div class="section-head">
+        <h2>识别队列</h2>
+        <span id="queueSummary"></span>
+      </div>
+      <div id="queueList" class="queue-list"></div>
+    </section>
+
     <section class="toolbar" aria-label="工具">
       <label class="search">
         <span>搜角色</span>
@@ -36,9 +66,9 @@
     </section>
 
     <section id="emptyState" class="empty" hidden>
-      <h2>还没有角色</h2>
-      <p>先添加一个你最常用的妮姬，把四件装备的词条录进去。洗了词条以后，只改那一件就行。</p>
-      <button id="emptyAddBtn" class="primary" type="button">添加第一个角色</button>
+      <h2>这个分区还没有角色</h2>
+      <p>上传装备截图自动识别，或者手动添加一个你最常用的妮姬。</p>
+      <button id="emptyAddBtn" class="primary" type="button">手动添加角色</button>
     </section>
 
     <section id="characterList" class="character-list" aria-live="polite"></section>
@@ -51,10 +81,19 @@
         <button id="closeEditorBtn" type="button" aria-label="关闭">×</button>
       </div>
 
-      <label>
-        角色名
-        <input id="nameInput" required maxlength="40" placeholder="比如：红莲">
-      </label>
+      <div class="two-cols">
+        <label>
+          角色名
+          <input id="nameInput" required maxlength="40" placeholder="比如：红莲">
+        </label>
+        <label>
+          服务器
+          <select id="serverInput">
+            <option value="cn">国服</option>
+            <option value="global">国际服</option>
+          </select>
+        </label>
+      </div>
 
       <fieldset>
         <legend>想要的词条（可多选）</legend>
@@ -73,6 +112,46 @@
         <span></span>
         <button id="cancelEditorBtn" type="button">取消</button>
         <button class="primary" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settingsDialog">
+    <form id="settingsForm" method="dialog">
+      <div class="dialog-head">
+        <h2>识别设置</h2>
+        <button id="closeSettingsBtn" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <label>
+        识别方式
+        <select id="recognitionMode">
+          <option value="local">本地识别（不用 Key，截图不离开手机）</option>
+          <option value="ai">AI 识别（更准，截图会发给你填的 AI 服务）</option>
+        </select>
+      </label>
+
+      <div id="aiSettings">
+        <label>
+          接口地址
+          <input id="aiBaseUrl" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta/openai">
+        </label>
+        <label>
+          模型名
+          <input id="aiModel" placeholder="填一个能看图的模型名">
+        </label>
+        <label>
+          API Key
+          <input id="aiApiKey" type="password" autocomplete="off" placeholder="只存在这台手机的浏览器里">
+        </label>
+        <p class="hint">这里填的是 OpenAI 兼容接口，就是很多 AI 服务都能用的那种填法。Key 不会写进仓库，也不会跟备份一起导出。</p>
+      </div>
+
+      <div class="dialog-actions">
+        <button id="clearKeyBtn" class="danger" type="button">清除 Key</button>
+        <span></span>
+        <button id="cancelSettingsBtn" type="button">取消</button>
+        <button class="primary" type="submit">保存设置</button>
       </div>
     </form>
   </dialog>

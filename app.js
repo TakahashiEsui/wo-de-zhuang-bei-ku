@@ -1,6 +1,11 @@
 "use strict";
 
 const STORAGE_KEY = "wo-de-zhuang-bei-ku.v1";
+const SETTINGS_KEY = "wo-de-zhuang-bei-ku.settings.v1";
+const SERVER_KEY = "wo-de-zhuang-bei-ku.server.v1";
+const DB_NAME = "wo-de-zhuang-bei-ku";
+const DB_STORE = "screenshotQueue";
+const SERVERS = { cn: "国服", global: "国际服" };
 const PIECES = [
   { key: "head", name: "头" },
   { key: "arm", name: "手" },
@@ -20,6 +25,18 @@ const LINE_TYPES = [
   "最大生命值",
   "其他",
 ];
+const LINE_ALIASES = [
+  ["优越代码伤害", ["优越代码伤害", "优越代码", "优越伤害", "elemental damage", "elemental dmg", "ele dmg"]],
+  ["最大装弹数", ["最大装弹数", "最大装弹", "装弹数", "max ammo", "maximum ammo"]],
+  ["蓄力速度", ["蓄力速度", "charge speed"]],
+  ["蓄力伤害", ["蓄力伤害", "charge damage", "charge dmg"]],
+  ["暴击伤害", ["暴击伤害", "critical damage", "critical dmg", "crit damage", "crit dmg"]],
+  ["暴击率", ["暴击率", "暴击概率", "critical rate", "crit rate"]],
+  ["攻击力", ["攻击力", "攻击", "atk"]],
+  ["命中率", ["命中率", "hit rate"]],
+  ["防御力", ["防御力", "防御", "def"]],
+  ["最大生命值", ["最大生命值", "最大生命", "生命值", "max hp", "maximum hp"]],
+];
 
 const els = {
   list: document.querySelector("#characterList"),
@@ -29,26 +46,52 @@ const els = {
   form: document.querySelector("#editorForm"),
   editorTitle: document.querySelector("#editorTitle"),
   name: document.querySelector("#nameInput"),
+  server: document.querySelector("#serverInput"),
   note: document.querySelector("#noteInput"),
   desired: document.querySelector("#desiredTypes"),
   piecesEditor: document.querySelector("#piecesEditor"),
   deleteBtn: document.querySelector("#deleteCharacterBtn"),
   toast: document.querySelector("#toast"),
   importInput: document.querySelector("#importInput"),
+  screenshotInput: document.querySelector("#screenshotInput"),
+  uploadCard: document.querySelector("#uploadCard"),
+  queueSection: document.querySelector("#queueSection"),
+  queueList: document.querySelector("#queueList"),
+  queueSummary: document.querySelector("#queueSummary"),
+  settingsDialog: document.querySelector("#settingsDialog"),
+  settingsForm: document.querySelector("#settingsForm"),
+  recognitionMode: document.querySelector("#recognitionMode"),
+  aiSettings: document.querySelector("#aiSettings"),
+  aiBaseUrl: document.querySelector("#aiBaseUrl"),
+  aiModel: document.querySelector("#aiModel"),
+  aiApiKey: document.querySelector("#aiApiKey"),
+  installBtn: document.querySelector("#installBtn"),
 };
 
 let characters = loadCharacters();
+let settings = loadSettings();
+let activeServer = localStorage.getItem(SERVER_KEY) || "cn";
+if (!["all", "cn", "global"].includes(activeServer)) activeServer = "cn";
 let editingId = null;
+let pendingImportQueueId = null;
 let toastTimer = null;
+let queueItems = [];
+let processingQueue = false;
+let ocrWorker = null;
+let wakeLock = null;
+let installPrompt = null;
 
-function emptyPiece() {
-  return { lines: [] };
+function makeId() {
+  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
 }
+function emptyPiece() { return { lines: [] }; }
+function defaultServer() { return activeServer === "global" ? "global" : "cn"; }
 
-function emptyCharacter(name = "") {
+function emptyCharacter(name = "", server = defaultServer()) {
   return {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+    id: makeId(),
     name,
+    server: SERVERS[server] ? server : "cn",
     note: "",
     desiredTypes: [],
     pieces: Object.fromEntries(PIECES.map((piece) => [piece.key, emptyPiece()])),
@@ -56,8 +99,24 @@ function emptyCharacter(name = "") {
   };
 }
 
+function clampNumber(value, min, max, fallback) {
+  if (value === "" || value === null || value === undefined) return fallback;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, number));
+}
+
+function normalizeLine(line) {
+  if (!line || !LINE_TYPES.includes(line.type)) return null;
+  return {
+    type: line.type,
+    tier: clampNumber(line.tier, 1, 15, ""),
+    value: clampNumber(line.value, 0, 999, ""),
+  };
+}
+
 function normalizeCharacter(raw) {
-  const base = emptyCharacter(String(raw?.name || "").trim());
+  const base = emptyCharacter(String(raw?.name || "").trim(), raw?.server);
   if (!base.name) return null;
   base.id = String(raw.id || base.id);
   base.note = String(raw.note || "");
@@ -68,29 +127,30 @@ function normalizeCharacter(raw) {
   for (const piece of PIECES) {
     const lines = raw?.pieces?.[piece.key]?.lines;
     base.pieces[piece.key].lines = Array.isArray(lines)
-      ? lines.slice(0, 3).map((line) => ({
-          type: LINE_TYPES.includes(line.type) ? line.type : "其他",
-          tier: clampNumber(line.tier, 1, 15, ""),
-          value: clampNumber(line.value, 0, 999, ""),
-        })).filter((line) => line.type)
+      ? lines.slice(0, 3).map(normalizeLine).filter(Boolean)
       : [];
   }
   return base;
-}
-
-function clampNumber(value, min, max, fallback) {
-  if (value === "" || value === null || value === undefined) return fallback;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.min(max, Math.max(min, number));
 }
 
 function loadCharacters() {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     return Array.isArray(parsed) ? parsed.map(normalizeCharacter).filter(Boolean) : [];
+  } catch { return []; }
+}
+
+function loadSettings() {
+  try {
+    return {
+      mode: "local",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      model: "",
+      apiKey: "",
+      ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"),
+    };
   } catch {
-    return [];
+    return { mode: "local", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "", apiKey: "" };
   }
 }
 
@@ -104,7 +164,7 @@ function showToast(message) {
   els.toast.textContent = message;
   els.toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 3200);
 }
 
 function escapeHtml(value) {
@@ -115,8 +175,7 @@ function escapeHtml(value) {
 
 function allLines(character) {
   return PIECES.flatMap((piece) =>
-    character.pieces[piece.key].lines.map((line) => ({ ...line, piece: piece.key }))
-  );
+    character.pieces[piece.key].lines.map((line) => ({ ...line, piece: piece.key })));
 }
 
 function summarize(character) {
@@ -125,30 +184,26 @@ function summarize(character) {
   for (const line of lines) {
     const item = byType.get(line.type) || { type: line.type, count: 0, total: 0, hasValue: false };
     item.count += 1;
-    if (line.value !== "") {
-      item.total += Number(line.value);
-      item.hasValue = true;
-    }
+    if (line.value !== "") { item.total += Number(line.value); item.hasValue = true; }
     byType.set(line.type, item);
   }
-
   const desired = new Set(character.desiredTypes);
   const pieceScores = PIECES.map((piece) => {
     const pieceLines = character.pieces[piece.key].lines;
-    const desiredHits = pieceLines.filter((line) => desired.has(line.type)).length;
-    const tierTotal = pieceLines.reduce((sum, line) => sum + (Number(line.tier) || 0), 0);
-    return { ...piece, count: pieceLines.length, desiredHits, tierTotal };
+    return {
+      ...piece,
+      count: pieceLines.length,
+      desiredHits: pieceLines.filter((line) => desired.has(line.type)).length,
+      tierTotal: pieceLines.reduce((sum, line) => sum + (Number(line.tier) || 0), 0),
+    };
   });
   const weakest = [...pieceScores].sort((a, b) =>
-    a.desiredHits - b.desiredHits || a.count - b.count || a.tierTotal - b.tierTotal
-  )[0];
-
+    a.desiredHits - b.desiredHits || a.count - b.count || a.tierTotal - b.tierTotal)[0];
   return {
     lines,
     byType: [...byType.values()].sort((a, b) => b.count - a.count || a.type.localeCompare(b.type, "zh-CN")),
     desiredHits: lines.filter((line) => desired.has(line.type)).length,
     weakest,
-    pieceScores,
   };
 }
 
@@ -156,12 +211,20 @@ function formatValue(value) {
   return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
 
+function renderServerTabs() {
+  document.querySelectorAll("[data-server-tab]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.serverTab === activeServer);
+  });
+}
+
 function render() {
+  renderServerTabs();
   const keyword = els.search.value.trim().toLowerCase();
-  const visible = characters.filter((character) => character.name.toLowerCase().includes(keyword));
-  els.empty.hidden = characters.length !== 0;
+  const inServer = characters.filter((c) => activeServer === "all" || c.server === activeServer);
+  const visible = inServer.filter((c) => c.name.toLowerCase().includes(keyword));
+  els.empty.hidden = inServer.length !== 0;
   els.list.innerHTML = visible.map(renderCharacter).join("");
-  if (characters.length && !visible.length) {
+  if (inServer.length && !visible.length) {
     els.list.innerHTML = '<section class="empty"><h2>没搜到这个角色</h2><p>换个名字试试。</p></section>';
   }
   els.list.querySelectorAll("[data-edit]").forEach((button) => {
@@ -181,7 +244,6 @@ function renderCharacter(character) {
           <span>${item.hasValue ? `总数值 ${formatValue(item.total)}%` : "没记数值"}</span>
         </div>`).join("")
     : '<div class="summary-item"><strong>还没有词条</strong><span>点编辑录进去</span></div>';
-
   const pieces = PIECES.map((piece) => {
     const lines = character.pieces[piece.key].lines;
     const isWeakest = summary.weakest.key === piece.key && summary.lines.length > 0;
@@ -197,11 +259,10 @@ function renderCharacter(character) {
       <ul>${lineHtml}</ul>
     </article>`;
   }).join("");
-
   return `<article class="character-card">
     <div class="character-head">
       <div>
-        <h2>${escapeHtml(character.name)}</h2>
+        <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
         <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
       </div>
       <button type="button" data-edit="${escapeHtml(character.id)}">编辑</button>
@@ -239,12 +300,14 @@ function buildPiecesEditor(character) {
   }).join("");
 }
 
-function openEditor(id = null) {
-  const character = id ? characters.find((item) => item.id === id) : emptyCharacter();
+function openEditor(id = null, draft = null, importQueueId = null) {
+  const character = draft || (id ? characters.find((item) => item.id === id) : emptyCharacter());
   if (!character) return;
   editingId = id;
+  pendingImportQueueId = importQueueId;
   els.editorTitle.textContent = id ? `编辑 ${character.name}` : "添加角色";
   els.name.value = character.name;
+  els.server.value = character.server;
   els.note.value = character.note;
   els.deleteBtn.hidden = !id;
   buildDesiredEditor(character.desiredTypes);
@@ -258,10 +321,10 @@ function readEditor() {
     ? structuredClone(characters.find((item) => item.id === editingId))
     : emptyCharacter();
   character.name = els.name.value.trim();
+  character.server = els.server.value;
   character.note = els.note.value.trim();
   character.desiredTypes = [...els.desired.querySelectorAll("input:checked")].map((input) => input.value);
   character.updatedAt = new Date().toISOString();
-
   for (const piece of PIECES) {
     const rows = els.piecesEditor.querySelectorAll(`[data-piece="${piece.key}"]`);
     character.pieces[piece.key].lines = [...rows].map((row) => ({
@@ -273,7 +336,386 @@ function readEditor() {
   return normalizeCharacter(character);
 }
 
-els.form.addEventListener("submit", (event) => {
+/* ---------- 截图队列：存在 IndexedDB，关掉页面也不会丢 ---------- */
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(DB_STORE)) {
+        request.result.createObjectStore(DB_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function dbAction(mode, action) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, mode);
+    const store = tx.objectStore(DB_STORE);
+    const request = action(store);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+const dbPut = (item) => dbAction("readwrite", (store) => store.put(item));
+const dbDelete = (id) => dbAction("readwrite", (store) => store.delete(id));
+const dbAll = () => dbAction("readonly", (store) => store.getAll());
+
+async function refreshQueue() {
+  queueItems = (await dbAll()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  renderQueue();
+}
+
+function queueStatusText(item) {
+  return {
+    pending: "排队中",
+    processing: `识别中 ${Math.round((item.progress || 0) * 100)}%`,
+    done: "识别完，等你确认",
+    failed: "识别失败",
+  }[item.status] || item.status;
+}
+
+function renderQueue() {
+  els.queueSection.hidden = queueItems.length === 0;
+  const pending = queueItems.filter((i) => i.status === "pending" || i.status === "processing").length;
+  const done = queueItems.filter((i) => i.status === "done").length;
+  els.queueSummary.textContent = `${pending} 张处理中 · ${done} 张等确认`;
+  els.queueList.innerHTML = queueItems.map((item) => {
+    const result = item.result || {};
+    const lines = Array.isArray(result.lines) ? result.lines : [];
+    const parsed = lines.length
+      ? lines.map((line) => `${line.type}${line.tier !== "" && line.tier != null ? ` ${line.tier}档` : ""}${line.value !== "" && line.value != null ? ` ${formatValue(Number(line.value))}%` : ""}`).join("；")
+      : "没认出词条，可以看原图手动填";
+    const sameServer = characters.filter((c) => c.server === item.server);
+    const characterOptions = ['<option value="">新建角色</option>']
+      .concat(sameServer.map((c) =>
+        `<option value="${escapeHtml(c.id)}" ${result.characterName === c.name ? "selected" : ""}>${escapeHtml(c.name)}</option>`))
+      .join("");
+    const pieceOptions = PIECES.map((piece) =>
+      `<option value="${piece.key}" ${result.piece === piece.key ? "selected" : ""}>${piece.name}</option>`).join("");
+    return `<article class="queue-item" data-queue-id="${escapeHtml(item.id)}">
+      <img src="${item.thumbnail}" alt="截图缩略图">
+      <div>
+        <h3>${escapeHtml(item.fileName)} <span class="tag">${SERVERS[item.server]}</span></h3>
+        <p>${queueStatusText(item)}${item.error ? `：${escapeHtml(item.error)}` : ""}</p>
+        ${item.status === "processing" ? `<div class="progress"><i style="width:${Math.round((item.progress || 0) * 100)}%"></i></div>` : ""}
+        ${item.status === "done" ? `
+          <p class="parsed">认出：${escapeHtml(parsed)}</p>
+          ${result.characterName ? `<p>疑似角色：${escapeHtml(result.characterName)}</p>` : ""}
+          <div class="queue-controls">
+            <label>存到哪个角色<select data-role="character">${characterOptions}</select></label>
+            <label>这是哪件装备<select data-role="piece">${pieceOptions}</select></label>
+          </div>
+          <details><summary>看识别原文</summary><pre>${escapeHtml(result.rawText || "")}</pre></details>
+          <div class="queue-actions">
+            <button type="button" class="primary" data-action="confirm">确认并编辑</button>
+            <button type="button" data-action="discard">不要了</button>
+          </div>` : ""}
+        ${item.status === "failed" ? `
+          <div class="queue-actions">
+            <button type="button" data-action="retry">再试一次</button>
+            <button type="button" data-action="discard">不要了</button>
+          </div>` : ""}
+        ${item.status === "pending" ? `
+          <div class="queue-actions"><button type="button" data-action="discard">取消这张</button></div>` : ""}
+      </div>
+    </article>`;
+  }).join("");
+
+  els.queueList.querySelectorAll("[data-queue-id]").forEach((card) => {
+    const id = card.dataset.queueId;
+    card.querySelectorAll("[data-action]").forEach((button) => {
+      button.addEventListener("click", () => handleQueueAction(id, button.dataset.action, card));
+    });
+  });
+}
+
+async function handleQueueAction(id, action, card) {
+  const item = queueItems.find((entry) => entry.id === id);
+  if (!item) return;
+  if (action === "discard") {
+    await dbDelete(id);
+    await refreshQueue();
+    return;
+  }
+  if (action === "retry") {
+    item.status = "pending";
+    item.error = "";
+    item.progress = 0;
+    await dbPut(item);
+    await refreshQueue();
+    processQueue();
+    return;
+  }
+  if (action === "confirm") {
+    const characterId = card.querySelector('[data-role="character"]').value;
+    const pieceKey = card.querySelector('[data-role="piece"]').value;
+    const lines = (item.result?.lines || []).slice(0, 3).map(normalizeLine).filter(Boolean);
+    let draft;
+    if (characterId) {
+      draft = structuredClone(characters.find((c) => c.id === characterId));
+    } else {
+      draft = emptyCharacter(item.result?.characterName || "", item.server);
+    }
+    draft.pieces[pieceKey].lines = lines;
+    openEditor(characterId || null, draft, id);
+  }
+}
+
+async function makeThumbnail(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 240 / bitmap.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.75);
+}
+
+async function addScreenshots(files) {
+  const images = [...files].filter((file) => file.type.startsWith("image/"));
+  if (!images.length) {
+    showToast("没选到图片，再试试");
+    return;
+  }
+  for (const file of images) {
+    const item = {
+      id: makeId(),
+      fileName: file.name || "截图",
+      server: defaultServer(),
+      status: "pending",
+      progress: 0,
+      createdAt: new Date().toISOString(),
+      blob: file,
+      thumbnail: await makeThumbnail(file).catch(() => ""),
+      result: null,
+      error: "",
+    };
+    await dbPut(item);
+  }
+  await refreshQueue();
+  showToast(`收到 ${images.length} 张，开始排队识别`);
+  processQueue();
+}
+
+async function requestWakeLock() {
+  try {
+    if ("wakeLock" in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    }
+  } catch { /* 不支持就算了 */ }
+}
+
+async function processQueue() {
+  if (processingQueue) return;
+  processingQueue = true;
+  await requestWakeLock();
+  try {
+    for (;;) {
+      await refreshQueue();
+      const next = queueItems.find((item) => item.status === "pending");
+      if (!next) break;
+      next.status = "processing";
+      next.progress = 0;
+      next.error = "";
+      await dbPut(next);
+      renderQueue();
+      try {
+        next.result = settings.mode === "ai" && settings.apiKey && settings.model
+          ? await recognizeWithAi(next)
+          : await recognizeLocally(next);
+        next.status = "done";
+        next.progress = 1;
+      } catch (error) {
+        next.status = "failed";
+        next.error = friendlyError(error);
+      }
+      await dbPut(next);
+      renderQueue();
+    }
+  } finally {
+    processingQueue = false;
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    await refreshQueue();
+    if (queueItems.some((item) => item.status === "done")) {
+      showToast("有截图识别完了，等你确认");
+    }
+  }
+}
+
+function friendlyError(error) {
+  const message = String(error?.message || error || "");
+  if (/fetch|network|load/i.test(message)) return "联网下载识别包或调用 AI 失败，检查网络再试";
+  return message.slice(0, 120) || "不知道哪里出错了";
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("识别包下载失败"));
+    document.head.appendChild(script);
+  });
+}
+
+async function recognizeLocally(item) {
+  if (!window.Tesseract) {
+    await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+  }
+  if (!ocrWorker) {
+    ocrWorker = await window.Tesseract.createWorker(["chi_sim", "eng"], 1, {
+      logger: (message) => {
+        if (message.status === "recognizing text") {
+          item.progress = message.progress || 0;
+          renderQueue();
+        }
+      },
+    });
+  }
+  const { data } = await ocrWorker.recognize(item.blob);
+  const rawText = data.text || "";
+  return {
+    characterName: "",
+    piece: guessPiece(rawText),
+    lines: parseLinesFromText(rawText),
+    rawText,
+    source: "local",
+  };
+}
+
+async function blobToDataUrl(blob, maxWidth = 1600) {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, maxWidth / bitmap.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.88);
+}
+
+async function recognizeWithAi(item) {
+  const imageUrl = await blobToDataUrl(item.blob);
+  const base = settings.baseUrl.replace(/\/$/, "");
+  const prompt = [
+    "这是游戏《胜利女神：妮姬》的一张装备截图。请只输出 JSON，不要解释。",
+    '格式：{"characterName":"角色名或空字符串","piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"rawText":"截图里和词条有关的原文"}',
+    `词条种类只能从这些里选：${LINE_TYPES.join("、")}。`,
+    "看不清就留空，不要编。最多 3 条词条。",
+  ].join("\n");
+  const response = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${settings.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: settings.model,
+      temperature: 0,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: imageUrl } },
+        ],
+      }],
+    }),
+  });
+  if (!response.ok) throw new Error(`AI 接口返回 ${response.status}，检查地址、模型名和 Key`);
+  const data = await response.json();
+  const text = data?.choices?.[0]?.message?.content || "";
+  const jsonText = text.match(/\{[\s\S]*\}/)?.[0];
+  if (!jsonText) throw new Error("AI 没按格式回复");
+  const parsed = JSON.parse(jsonText);
+  return {
+    characterName: String(parsed.characterName || ""),
+    piece: PIECES.some((p) => p.key === parsed.piece) ? parsed.piece : guessPiece(text),
+    lines: (Array.isArray(parsed.lines) ? parsed.lines : []).slice(0, 3)
+      .map(normalizeLine).filter(Boolean),
+    rawText: String(parsed.rawText || text),
+    source: "ai",
+  };
+}
+
+function guessPiece(text) {
+  const lower = text.toLowerCase();
+  if (/头盔|头部|helmet|head/.test(lower)) return "head";
+  if (/手套|手部|gloves|arm/.test(lower)) return "arm";
+  if (/胸甲|躯干|身体|body|armor/.test(lower)) return "body";
+  if (/鞋|腿部|脚部|boots|leg/.test(lower)) return "leg";
+  return "head";
+}
+
+function parseLinesFromText(text) {
+  const compact = text.replace(/\s+/g, " ").toLowerCase();
+  const found = [];
+  for (const [type, aliases] of LINE_ALIASES) {
+    for (const alias of aliases) {
+      let from = 0;
+      for (;;) {
+        const index = compact.indexOf(alias.toLowerCase(), from);
+        if (index < 0) break;
+        const nearby = compact.slice(index, index + 48);
+        const valueMatch = nearby.match(/(\d+(?:\.\d+)?)\s*%/);
+        found.push({
+          type,
+          tier: "",
+          value: valueMatch ? Number(valueMatch[1]) : "",
+          index,
+        });
+        from = index + alias.length;
+      }
+    }
+  }
+  found.sort((a, b) => a.index - b.index);
+  const deduped = [];
+  for (const line of found) {
+    const last = deduped[deduped.length - 1];
+    if (last && last.type === line.type && Math.abs(last.index - line.index) < 24) continue;
+    deduped.push(line);
+  }
+  return deduped.slice(0, 12).map(({ type, tier, value }) => ({ type, tier, value }));
+}
+
+/* ---------- 事件 ---------- */
+
+document.querySelectorAll("[data-server-tab]").forEach((button) => {
+  button.addEventListener("click", () => {
+    activeServer = button.dataset.serverTab;
+    localStorage.setItem(SERVER_KEY, activeServer);
+    render();
+  });
+});
+
+els.screenshotInput.addEventListener("change", () => {
+  addScreenshots(els.screenshotInput.files);
+  els.screenshotInput.value = "";
+});
+["dragenter", "dragover"].forEach((name) =>
+  els.uploadCard.addEventListener(name, (event) => {
+    event.preventDefault();
+    els.uploadCard.classList.add("dragging");
+  }));
+["dragleave", "drop"].forEach((name) =>
+  els.uploadCard.addEventListener(name, (event) => {
+    event.preventDefault();
+    els.uploadCard.classList.remove("dragging");
+  }));
+els.uploadCard.addEventListener("drop", (event) => addScreenshots(event.dataTransfer.files));
+document.addEventListener("paste", (event) => {
+  const files = [...(event.clipboardData?.files || [])];
+  if (files.length) addScreenshots(files);
+});
+
+els.form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const character = readEditor();
   if (!character) return;
@@ -282,8 +724,15 @@ els.form.addEventListener("submit", (event) => {
   } else {
     characters.unshift(character);
   }
+  activeServer = character.server;
+  localStorage.setItem(SERVER_KEY, activeServer);
   els.dialog.close();
   saveCharacters("保存好了");
+  if (pendingImportQueueId) {
+    await dbDelete(pendingImportQueueId);
+    pendingImportQueueId = null;
+    await refreshQueue();
+  }
 });
 
 document.querySelector("#addCharacterBtn").addEventListener("click", () => openEditor());
@@ -301,11 +750,12 @@ els.deleteBtn.addEventListener("click", () => {
 });
 
 document.querySelector("#sampleBtn").addEventListener("click", () => {
-  if (characters.some((item) => item.name === "示例角色")) {
-    showToast("示例角色已经在了");
+  const server = defaultServer();
+  if (characters.some((item) => item.name === "示例角色" && item.server === server)) {
+    showToast("这个分区已经有示例角色了");
     return;
   }
-  const sample = emptyCharacter("示例角色");
+  const sample = emptyCharacter("示例角色", server);
   sample.desiredTypes = ["攻击力", "优越代码伤害", "最大装弹数"];
   sample.note = "这是示例，看懂以后可以删掉。";
   sample.pieces.head.lines = [
@@ -320,9 +770,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
     { type: "攻击力", tier: 10, value: 10.72 },
     { type: "防御力", tier: 7, value: 9.54 },
   ];
-  sample.pieces.leg.lines = [
-    { type: "优越代码伤害", tier: 11, value: 23.56 },
-  ];
+  sample.pieces.leg.lines = [{ type: "优越代码伤害", tier: 11, value: 23.56 }];
   characters.unshift(sample);
   saveCharacters("示例载入好了");
 });
@@ -330,7 +778,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.1.0",
+    version: "0.2.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -361,8 +809,73 @@ els.importInput.addEventListener("change", async () => {
   }
 });
 
+/* ---------- 识别设置 ---------- */
+
+function syncSettingsForm() {
+  els.recognitionMode.value = settings.mode;
+  els.aiBaseUrl.value = settings.baseUrl;
+  els.aiModel.value = settings.model;
+  els.aiApiKey.value = settings.apiKey;
+  els.aiSettings.hidden = settings.mode !== "ai";
+}
+document.querySelector("#settingsBtn").addEventListener("click", () => {
+  syncSettingsForm();
+  els.settingsDialog.showModal();
+});
+els.recognitionMode.addEventListener("change", () => {
+  els.aiSettings.hidden = els.recognitionMode.value !== "ai";
+});
+document.querySelector("#closeSettingsBtn").addEventListener("click", () => els.settingsDialog.close());
+document.querySelector("#cancelSettingsBtn").addEventListener("click", () => els.settingsDialog.close());
+document.querySelector("#clearKeyBtn").addEventListener("click", () => {
+  els.aiApiKey.value = "";
+  settings.apiKey = "";
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  showToast("Key 已清除");
+});
+els.settingsForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  settings = {
+    mode: els.recognitionMode.value,
+    baseUrl: els.aiBaseUrl.value.trim() || "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: els.aiModel.value.trim(),
+    apiKey: els.aiApiKey.value.trim(),
+  };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  els.settingsDialog.close();
+  showToast(settings.mode === "ai" && (!settings.apiKey || !settings.model)
+    ? "设置保存了，但 AI 识别还缺模型名或 Key，会先用本地识别"
+    : "设置保存好了");
+});
+
+/* ---------- 网页版：加到桌面、离线打开 ---------- */
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  els.installBtn.hidden = false;
+});
+els.installBtn.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  els.installBtn.hidden = true;
+});
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) processQueue();
+});
 
 render();
+refreshQueue().then(() => {
+  // 上次关页面时识别到一半的，重新排队接着处理
+  const stuck = queueItems.filter((item) => item.status === "processing");
+  Promise.all(stuck.map((item) => {
+    item.status = "pending";
+    item.progress = 0;
+    return dbPut(item);
+  })).then(() => processQueue());
+}).catch(() => showToast("截图队列读不了，手动录入还能用"));
