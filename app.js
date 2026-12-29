@@ -585,8 +585,10 @@ async function recognizeLocally(item) {
   if (!window.Tesseract) {
     await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
   }
-  if (!ocrWorker) {
-    ocrWorker = await window.Tesseract.createWorker(["chi_sim", "chi_tra", "eng"], 1, {
+  const langs = item.server === "global" ? ["chi_tra", "eng"] : ["chi_sim", "eng"];
+  if (!ocrWorker || ocrWorker.__langs !== langs.join("+")) {
+    if (ocrWorker) await ocrWorker.terminate().catch(() => {});
+    ocrWorker = await window.Tesseract.createWorker(langs, 1, {
       logger: (message) => {
         if (message.status === "recognizing text") {
           item.progress = message.progress || 0;
@@ -594,6 +596,7 @@ async function recognizeLocally(item) {
         }
       },
     });
+    ocrWorker.__langs = langs.join("+");
   }
   const { data } = await ocrWorker.recognize(item.blob);
   const rawText = data.text || "";
@@ -679,53 +682,63 @@ function guessPiece(text) {
   return "head";
 }
 
+function classifyLineWindow(windowText) {
+  const t = windowText;
+  if (/代[碼码]|伙碼|代码/.test(t)) return "优越代码伤害";
+  if (/蓄力/.test(t)) return /速度|速/.test(t) ? "蓄力速度" : "蓄力伤害";
+  if (/[裝装][彈弹]/.test(t)) return "最大装弹数";
+  if (/命中/.test(t)) return "命中率";
+  if (/生命/.test(t)) return "最大生命值";
+  if (/[暴][擊击][率]|[擊击]率/.test(t)) return "暴击率";
+  if (/[擊击][傷伤]害|暴[擊击]/.test(t)) return "暴击伤害";
+  if (/攻[擊击]|攻擊|攻击|歡擊|擊為|擊力/.test(t)) return "攻击力";
+  if (/防[禦御]|防御/.test(t)) return "防御力";
+  return "其他";
+}
+
 function parseLinesFromText(text) {
-  const compact = text.replace(/\s+/g, " ").toLowerCase();
+  const compact = text.replace(/\s+/g, "");
+  const lines = [];
+  // 游戏字体很花，认字经常糊。词条后面都跟着百分比数值，
+  // 就以数值为锚，看它前面几个字最像哪种词条；实在认不出的先记「其他」，确认时改。
+  for (const match of compact.matchAll(/(\d+(?:\.\d+)?)%/g)) {
+    const windowText = compact.slice(Math.max(0, match.index - 16), match.index);
+    lines.push({ type: classifyLineWindow(windowText), tier: "", value: Number(match[1]) });
+  }
+  if (lines.length) return lines.slice(0, 12);
+  // 没有百分比时，再按词条名精确找一遍
+  const lower = compact.toLowerCase();
   const found = [];
   for (const [type, aliases] of LINE_ALIASES) {
     for (const alias of aliases) {
       let from = 0;
       for (;;) {
-        const index = compact.indexOf(alias.toLowerCase(), from);
+        const index = lower.indexOf(alias.toLowerCase(), from);
         if (index < 0) break;
-        const nearby = compact.slice(index, index + 48);
-        const valueMatch = nearby.match(/(\d+(?:\.\d+)?)\s*%/);
-        found.push({
-          type,
-          tier: "",
-          value: valueMatch ? Number(valueMatch[1]) : "",
-          index,
-          length: alias.length,
-        });
+        found.push({ type, tier: "", value: "", index, length: alias.length });
         from = index + alias.length;
       }
     }
   }
-  // 长词条名优先：「攻擊力增加」认成攻击力以后，里面的「攻擊」就不再重复认一遍
   const accepted = [];
   for (const line of [...found].sort((a, b) => b.length - a.length)) {
     const overlaps = accepted.some((other) =>
       line.index < other.index + other.length && other.index < line.index + line.length);
     if (!overlaps) accepted.push(line);
   }
-  accepted.sort((a, b) => a.index - b.index);
-  const deduped = [];
-  for (const line of accepted) {
-    const last = deduped[deduped.length - 1];
-    if (last && last.type === line.type && Math.abs(last.index - line.index) < 24) continue;
-    deduped.push(line);
-  }
-  return deduped.slice(0, 12).map(({ type, tier, value }) => ({ type, tier, value }));
+  return accepted.sort((a, b) => a.index - b.index)
+    .slice(0, 12).map(({ type, tier, value }) => ({ type, tier, value }));
 }
 
 // 社区装备页整页截图：一张图里四件装备都在，顺序是头、甲、手、鞋。
 // 每件都有「改造装备效果」这一块，照着它把四件拆开，顶部的总汇数值不重复算。
-function parseEquipmentPage(text) {
-  const marker = /改造[裝装]備效果|改造装备效果|效果[數数]值[將将]在[進进]入[戰战][鬥斗]時生效|效果数值将在进入战斗时生效/g;
+// 标记字也经常被认糊，所以用宽松的认法。
+function parseEquipmentPage(rawText) {
+  const text = rawText.replace(/\s+/g, "");
+  const marker = /[裝獎装][備备][效]|效果[數系数值][值什將将]|改造[裝装][備备]/g;
   const starts = [];
   for (const match of text.matchAll(marker)) {
-    // 每件装备里两个标记挨得很近，只算一个分界
-    if (!starts.length || match.index - starts[starts.length - 1] > 80) starts.push(match.index);
+    if (!starts.length || match.index - starts[starts.length - 1] > 30) starts.push(match.index);
   }
   if (starts.length < 2) return null;
   const order = ["head", "body", "arm", "leg"];
@@ -735,7 +748,7 @@ function parseEquipmentPage(text) {
     pieces[order[index]] = parseLinesFromText(text.slice(start, end)).slice(0, 3);
   });
   if (!Object.values(pieces).some((lines) => lines.length)) return null;
-  const firstLines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
+  const firstLines = rawText.split(/\n+/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
   const characterName = firstLines.find((line) =>
     line.length >= 2 && line.length <= 8 && !/[0-9%<>]/.test(line) &&
     !/裝備|装备|技能|收藏|魔方|體力|体力|攻擊|攻击|防禦|防御/.test(line)) || "";
@@ -835,7 +848,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.3.0",
+    version: "0.3.1",
     exportedAt: new Date().toISOString(),
     characters,
   };
