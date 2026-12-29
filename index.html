@@ -13,7 +13,7 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.3.2</p>
+      <p>妮姬词条总汇 · 软件版 v0.3.3</p>
     </div>
     <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
   </header>
@@ -133,7 +133,15 @@
 
       <div id="aiSettings">
         <label>
-          接口地址
+          用哪家 AI
+          <select id="aiPreset">
+            <option value="deepseek">DeepSeek（用你已有的 Key 就行）</option>
+            <option value="gemini">Gemini</option>
+            <option value="custom">其他，自己填</option>
+          </select>
+        </label>
+        <label>
+          接口地址（就是你说的出入口，一般不用改）
           <input id="aiBaseUrl" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta/openai">
         </label>
         <label>
@@ -144,7 +152,7 @@
           API Key
           <input id="aiApiKey" type="password" autocomplete="off" placeholder="只存在这台手机的浏览器里">
         </label>
-        <p class="hint">这里填的是 OpenAI 兼容接口，就是很多 AI 服务都能用的那种填法。Key 不会写进仓库，也不会跟备份一起导出。</p>
+        <p class="hint">三样东西：接口地址是门牌号，模型名是找哪个 AI 干活，Key 是你的钥匙。选好上面那家，前两样会自动填好，你只填 Key。Key 只存在这台手机浏览器里，不进仓库、不进备份。</p>
       </div>
 
       <div class="dialog-actions">

@@ -62,6 +62,7 @@ const els = {
   settingsForm: document.querySelector("#settingsForm"),
   recognitionMode: document.querySelector("#recognitionMode"),
   aiSettings: document.querySelector("#aiSettings"),
+  aiPreset: document.querySelector("#aiPreset"),
   aiBaseUrl: document.querySelector("#aiBaseUrl"),
   aiModel: document.querySelector("#aiModel"),
   aiApiKey: document.querySelector("#aiApiKey"),
@@ -866,7 +867,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.3.2",
+    version: "0.3.3",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -898,6 +899,18 @@ els.importInput.addEventListener("change", async () => {
 });
 
 /* ---------- 识别设置 ---------- */
+
+const AI_PRESETS = {
+  deepseek: { baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "" },
+};
+els.aiPreset.addEventListener("change", () => {
+  const preset = AI_PRESETS[els.aiPreset.value];
+  if (preset) {
+    els.aiBaseUrl.value = preset.baseUrl;
+    if (preset.model) els.aiModel.value = preset.model;
+  }
+});
 
 function syncSettingsForm() {
   els.recognitionMode.value = settings.mode;
