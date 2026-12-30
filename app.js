@@ -461,6 +461,7 @@ function readEditor() {
   character.updatedAt = new Date().toISOString();
   for (const piece of PIECES) {
     const rows = els.piecesEditor.querySelectorAll(`[data-piece="${piece.key}"]`);
+    if (!rows.length) continue;
     character.pieces[piece.key].lines = [...rows].map((row) => ({
       type: row.querySelector('[data-field="type"]').value,
       tier: clampNumber(row.querySelector('[data-field="tier"]').value, 1, 15, ""),
