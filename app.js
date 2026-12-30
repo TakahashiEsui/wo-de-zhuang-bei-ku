@@ -1,3 +1,10 @@
+window.addEventListener("error", (event) => {
+  const box = document.querySelector("#errorBox");
+  if (box) {
+    box.hidden = false;
+    box.textContent = `页面出了点问题：${event.message || "未知错误"}。把这句话截图发给小缪。`;
+  }
+});
 "use strict";
 
 const STORAGE_KEY = "wo-de-zhuang-bei-ku.v1";
@@ -1154,7 +1161,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.12.0",
+    version: "0.13.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1298,7 +1305,7 @@ function applyAppearance(appearance) {
   document.documentElement.style.setProperty("--bg-blur", appearance.blur);
   document.documentElement.style.setProperty("--bg-frost", appearance.bg ? appearance.frost : 100);
   document.documentElement.style.fontSize = `${(appearance.fontSize || 100) / 100 * 16}px`;
-  document.body.style.zoom = (appearance.uiSize || 100) / 100;
+  document.documentElement.style.setProperty("--ui-scale", (appearance.uiSize || 100) / 100);
 }
 applyAppearance(savedAppearance);
 
