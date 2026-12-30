@@ -57,6 +57,7 @@ const els = {
   weaponInput: document.querySelector("#weaponInput"),
   companyInput: document.querySelector("#companyInput"),
   favoriteInput: document.querySelector("#favoriteInput"),
+  coreInput: document.querySelector("#coreInput"),
   dialog: document.querySelector("#editorDialog"),
   form: document.querySelector("#editorForm"),
   editorTitle: document.querySelector("#editorTitle"),
@@ -129,6 +130,7 @@ function emptyCharacter(name = "", server = defaultServer()) {
     weaponType: "",
     company: "",
     favorite: false,
+    coreLevel: "",
     portrait: "",
     note: "",
     desiredTypes: [],
@@ -166,6 +168,7 @@ function normalizeCharacter(raw) {
   base.weaponType = ["AR", "SMG", "SG", "SR", "RL", "MG"].includes(raw.weaponType) ? raw.weaponType : "";
   base.company = ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常"].includes(raw.company) ? raw.company : "";
   base.favorite = Boolean(raw.favorite);
+  base.coreLevel = clampNumber(raw.coreLevel, 0, 99, "");
   base.portrait = typeof raw.portrait === "string" && raw.portrait.startsWith("data:image/")
     ? raw.portrait.slice(0, 900000) : "";
   base.desiredTypes = Array.isArray(raw.desiredTypes)
@@ -348,7 +351,7 @@ function renderCharacter(character) {
     <div class="character-body">
       <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
       ${(character.level !== "" || character.power !== "")
-        ? `<p>${character.level !== "" ? `Lv${character.level}` : ""}${character.level !== "" && character.power !== "" ? " · " : ""}${character.power !== "" ? `战斗力 ${Number(character.power).toLocaleString()}` : ""}</p>` : ""}
+        ? `<p>${character.level !== "" ? `Lv${character.level}` : ""}${character.level !== "" && character.power !== "" ? " · " : ""}${character.power !== "" ? `战斗力 ${Number(character.power).toLocaleString()}` : ""}${character.coreLevel !== "" ? ` · 核心 ${character.coreLevel} 级` : ""}</p>` : ""}
       <div class="card-tags">
         ${character.favorite ? '<span class="tag good">★ 收藏</span>' : ""}
         ${character.burst ? `<span class="tag">${character.burst}</span>` : ""}
@@ -421,6 +424,7 @@ function openEditor(id = null, draft = null, importQueueId = null) {
   els.weaponInput.value = character.weaponType || "";
   els.companyInput.value = character.company || "";
   els.favoriteInput.checked = Boolean(character.favorite);
+  els.coreInput.value = character.coreLevel ?? "";
   els.level.value = character.level;
   els.power.value = character.power;
   editorPortrait = character.portrait || "";
@@ -445,6 +449,7 @@ function readEditor() {
   character.weaponType = els.weaponInput.value;
   character.company = els.companyInput.value;
   character.favorite = els.favoriteInput.checked;
+  character.coreLevel = clampNumber(els.coreInput.value, 0, 99, "");
   character.level = clampNumber(els.level.value, 1, 999, "");
   character.power = clampNumber(els.power.value, 0, 99999999, "");
   character.portrait = editorPortrait;
@@ -580,7 +585,7 @@ function renderQueue() {
           </div>
           <details><summary>看识别原文</summary><pre>${escapeHtml(result.rawText || "")}</pre></details>
           <div class="queue-actions">
-            <button type="button" class="primary" data-action="confirm">确认并编辑</button>
+            <button type="button" class="primary" data-action="confirm">确认，存到这个角色</button>
             <button type="button" data-action="discard">不要了</button>
           </div>` : ""}
         ${item.status === "failed" ? `
@@ -674,6 +679,8 @@ async function handleQueueAction(id, action, card) {
       draft = emptyCharacter(item.result?.characterName || "", item.server);
     }
     if (item.result?.level) draft.level = item.result.level;
+    if (item.result?.burst) draft.burst = item.result.burst;
+    if (item.result?.coreLevel !== "" && item.result?.coreLevel != null) draft.coreLevel = item.result.coreLevel;
     if (item.result?.power) draft.power = item.result.power;
     if (item.result?.pieces) {
       for (const piece of PIECES) {
@@ -683,7 +690,17 @@ async function handleQueueAction(id, action, card) {
       const pieceKey = card.querySelector('[data-role="piece"]').value;
       draft.pieces[pieceKey].lines = readQueueLines(card, "single");
     }
-    openEditor(characterId || null, draft, id);
+    const saved = normalizeCharacter(draft);
+    if (characterId) {
+      characters = characters.map((item) => item.id === characterId ? saved : item);
+    } else {
+      characters.unshift(saved);
+    }
+    activeServer = saved.server;
+    localStorage.setItem(SERVER_KEY, activeServer);
+    saveCharacters(`${saved.name} 的装备存好了`);
+    await dbDelete(id);
+    await refreshQueue();
   }
 }
 
@@ -810,6 +827,7 @@ async function recognizeLocally(item) {
   return {
     characterName: page?.characterName || "",
     ...parseLevelPower(rawText),
+    ...parseBurstCore(rawText),
     piece: guessPiece(rawText),
     pieces: page?.pieces || null,
     lines: page ? Object.values(page.pieces).flat() : parseLinesFromText(rawText),
@@ -851,7 +869,7 @@ async function recognizeWithAi(item) {
   const base = settings.baseUrl.replace(/\/$/, "");
   const prompt = [
     "这是游戏《胜利女神：妮姬》的一张装备截图。请只输出 JSON，不要解释。",
-    '格式：{"characterName":"角色名或空字符串","level":等级数字或null,"power":战斗力数字或null,"piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"pieces":{"head":[],"body":[],"arm":[],"leg":[]},"rawText":"截图里和词条有关的原文"}。如果截图里有四件装备，就把每件的词条分别填进 pieces，顺序按头、甲、手、鞋判断；只有一件时 pieces 留空数组，词条填 lines。',
+    '格式：{"characterName":"角色名或空字符串","level":等级数字或null,"power":战斗力数字或null,"burst":"爆裂阶段 I/II/III 或空字符串","coreLevel":核心强化等级数字或null,"piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"pieces":{"head":[],"body":[],"arm":[],"leg":[]},"rawText":"截图里和词条有关的原文"}。如果截图里有四件装备，就把每件的词条分别填进 pieces，顺序按头、甲、手、鞋判断；只有一件时 pieces 留空数组，词条填 lines。',
     `词条种类只能从这些里选：${LINE_TYPES.join("、")}。`,
     "看不清就留空，不要编。最多 3 条词条。",
   ].join("\n");
@@ -887,6 +905,8 @@ async function recognizeWithAi(item) {
   return {
     characterName: String(parsed.characterName || ""),
     level: clampNumber(parsed.level, 1, 999, ""),
+    burst: ["I", "II", "III"].includes(parsed.burst) ? parsed.burst : "",
+    coreLevel: clampNumber(parsed.coreLevel, 0, 99, ""),
     power: clampNumber(parsed.power, 0, 99999999, ""),
     piece: PIECES.some((p) => p.key === parsed.piece) ? parsed.piece : guessPiece(text),
     pieces: aiPieces,
@@ -899,6 +919,13 @@ async function recognizeWithAi(item) {
   };
 }
 
+function parseBurstCore(text) {
+  const compact = text.replace(/\s+/g, "");
+  const core = compact.match(/(?:核心强化|核心|CORE)[^0-9]{0,8}([0-9]{1,2})/i)?.[1];
+  const burst = compact.match(/爆裂[^IV]{0,4}(III|II|I)(?![IV])/)?.[1]
+    || compact.match(/BURST[^IV]{0,4}(III|II|I)(?![IV])/i)?.[1];
+  return { burst: burst || "", coreLevel: core ? Number(core) : "" };
+}
 function parseLevelPower(text) {
   const compact = text.replace(/\s+/g, "");
   const level = compact.match(/Lv\.?([0-9]{1,3})/i)?.[1];
@@ -1161,7 +1188,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.15.0",
+    version: "0.16.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
