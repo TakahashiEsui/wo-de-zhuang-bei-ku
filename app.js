@@ -1191,7 +1191,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.18.0",
+    version: "0.19.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
