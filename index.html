@@ -13,7 +13,7 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.17.0</p>
+      <p>妮姬词条总汇 · 软件版 v0.18.0</p>
     </div>
     <div class="topbar-actions">
       <button id="appearanceBtn" type="button" onclick="window.__openAppearance && window.__openAppearance()">⚙ 设置</button>
@@ -250,6 +250,13 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script>
+    // 设置按钮保险：主程序就算出错，这个也能打开设置
+    window.__openAppearance = function () {
+      var d = document.querySelector("#appearanceDialog");
+      if (d && !d.open) d.showModal();
+    };
+  </script>
   <script src="app.js"></script>
   <dialog id="appearanceDialog">
     <form method="dialog" id="appearanceForm">
