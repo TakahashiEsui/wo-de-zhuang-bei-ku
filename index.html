@@ -13,7 +13,7 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.7.0</p>
+      <p>妮姬词条总汇 · 软件版 v0.8.0</p>
     </div>
     <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
   </header>
@@ -161,7 +161,7 @@
         <label>企业
           <select id="companyInput">
             <option value="">没填</option><option>极乐净土</option><option>米西利斯</option>
-            <option>泰特拉</option><option>朝圣者</option><option>反常</option><option>珍藏品</option>
+            <option>泰特拉</option><option>朝圣者</option><option>反常</option>
           </select>
         </label>
         <label class="fav-check">
@@ -240,5 +240,9 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="app.js"></script>
+  <dialog id="imageDialog" class="image-dialog">
+    <button id="closeImageBtn" type="button" aria-label="关闭大图">×</button>
+    <img id="bigImage" alt="截图大图">
+  </dialog>
 </body>
 </html>

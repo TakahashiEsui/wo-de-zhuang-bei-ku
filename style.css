@@ -291,3 +291,12 @@ legend { font-weight: 700; padding: 0 0.3rem; }
 .queue-line-row { display: grid; grid-template-columns: 1fr 64px 92px; gap: 0.45rem; margin: 0.4rem 0; }
 .queue-line-row select, .queue-line-row input { width: 100%; padding: 0.55rem 0.5rem; font-size: 1rem; }
 .queue-piece-edit { margin: 0.6rem 0; }
+
+.queue-item > img { cursor: zoom-in; }
+.image-dialog { border: 0; padding: 0; background: transparent; max-width: 96vw; }
+.image-dialog::backdrop { background: rgba(0,0,0,0.75); }
+.image-dialog img { max-width: 96vw; max-height: 88vh; display: block; border-radius: 10px; }
+.image-dialog button {
+  position: absolute; top: 0.4rem; right: 0.4rem; width: 44px; height: 44px;
+  border-radius: 50%; border: 0; font-size: 1.4rem; background: rgba(0,0,0,0.55); color: #fff;
+}

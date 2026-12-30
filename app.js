@@ -93,7 +93,7 @@ const FILTER_GROUPS = [
   ["职业", "classType", ["火力型", "防御型", "辅助型"]],
   ["代码", "codeType", ["燃烧", "水冷", "风压", "电击", "铁甲"]],
   ["武器", "weaponType", ["AR", "SMG", "SG", "SR", "RL", "MG"]],
-  ["企业", "company", ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常", "珍藏品"]],
+  ["企业", "company", ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常"]],
 ];
 const activeFilters = { burst: "", favorite: false, classType: "", codeType: "", weaponType: "", company: "" };
 let toastTimer = null;
@@ -157,7 +157,7 @@ function normalizeCharacter(raw) {
   base.classType = ["火力型", "防御型", "辅助型"].includes(raw.classType) ? raw.classType : "";
   base.codeType = ["燃烧", "水冷", "风压", "电击", "铁甲"].includes(raw.codeType) ? raw.codeType : "";
   base.weaponType = ["AR", "SMG", "SG", "SR", "RL", "MG"].includes(raw.weaponType) ? raw.weaponType : "";
-  base.company = ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常", "珍藏品"].includes(raw.company) ? raw.company : "";
+  base.company = ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常"].includes(raw.company) ? raw.company : "";
   base.favorite = Boolean(raw.favorite);
   base.portrait = typeof raw.portrait === "string" && raw.portrait.startsWith("data:image/")
     ? raw.portrait.slice(0, 900000) : "";
@@ -496,12 +496,12 @@ function renderQueue() {
     const sameServer = characters.filter((c) => c.server === item.server);
     const characterOptions = ['<option value="">新建角色</option>']
       .concat(sameServer.map((c) =>
-        `<option value="${escapeHtml(c.id)}" ${result.characterName === c.name ? "selected" : ""}>${escapeHtml(c.name)}</option>`))
+        `<option value="${escapeHtml(c.id)}" ${(item.selectedCharacterId ? item.selectedCharacterId === c.id : result.characterName === c.name) ? "selected" : ""}>${escapeHtml(c.name)}</option>`))
       .join("");
     const pieceOptions = PIECES.map((piece) =>
-      `<option value="${piece.key}" ${result.piece === piece.key ? "selected" : ""}>${piece.name}</option>`).join("");
+      `<option value="${piece.key}" ${(item.selectedPiece || result.piece) === piece.key ? "selected" : ""}>${piece.name}</option>`).join("");
     return `<article class="queue-item" data-queue-id="${escapeHtml(item.id)}">
-      <img src="${item.thumbnail}" alt="截图缩略图">
+      <img src="${item.thumbnail}" alt="截图缩略图，点开看大图" data-view-image title="点开看大图">
       <div>
         <h3>${escapeHtml(item.fileName)} <span class="tag">${SERVERS[item.server]}</span></h3>
         <p>${queueStatusText(item)}${item.error ? `：${escapeHtml(item.error)}` : ""}</p>
@@ -540,11 +540,57 @@ function renderQueue() {
 
   els.queueList.querySelectorAll("[data-queue-id]").forEach((card) => {
     const id = card.dataset.queueId;
+    const item = queueItems.find((entry) => entry.id === id);
     card.querySelectorAll("[data-action]").forEach((button) => {
       button.addEventListener("click", () => handleQueueAction(id, button.dataset.action, card));
     });
+    const characterSelect = card.querySelector('[data-role="character"]');
+    if (characterSelect && item) {
+      characterSelect.addEventListener("change", async () => {
+        item.selectedCharacterId = characterSelect.value;
+        await dbPut(item);
+      });
+    }
+    const pieceSelect = card.querySelector('[data-role="piece"]');
+    if (pieceSelect && item) {
+      pieceSelect.addEventListener("change", async () => {
+        item.selectedPiece = pieceSelect.value;
+        await dbPut(item);
+      });
+    }
+    card.querySelectorAll(".queue-line-row select, .queue-line-row input").forEach((field) => {
+      field.addEventListener("change", async () => {
+        if (!item?.result) return;
+        if (item.result.pieces) {
+          for (const piece of PIECES) item.result.pieces[piece.key] = readQueueLines(card, piece.key);
+        } else {
+          item.result.lines = readQueueLines(card, "single");
+        }
+        await dbPut(item);
+      });
+    });
+    const thumb = card.querySelector("[data-view-image]");
+    if (thumb && item) {
+      thumb.addEventListener("click", () => showBigImage(item));
+    }
   });
 }
+
+let bigImageUrl = "";
+function showBigImage(item) {
+  const dialog = document.querySelector("#imageDialog");
+  const img = document.querySelector("#bigImage");
+  if (bigImageUrl) URL.revokeObjectURL(bigImageUrl);
+  bigImageUrl = item.blob ? URL.createObjectURL(item.blob) : item.thumbnail;
+  img.src = bigImageUrl;
+  dialog.showModal();
+}
+document.querySelector("#closeImageBtn").addEventListener("click", () => {
+  document.querySelector("#imageDialog").close();
+});
+document.querySelector("#imageDialog").addEventListener("click", (event) => {
+  if (event.target.id === "imageDialog") event.currentTarget.close();
+});
 
 async function handleQueueAction(id, action, card) {
   const item = queueItems.find((entry) => entry.id === id);
@@ -1024,7 +1070,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.7.0",
+    version: "0.8.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
