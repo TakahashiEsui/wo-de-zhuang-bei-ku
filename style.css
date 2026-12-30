@@ -225,3 +225,32 @@ legend { font-weight: 700; padding: 0 0.3rem; }
 .portrait-preview { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0 0.8rem; }
 .portrait-preview img { width: 72px; height: 96px; object-fit: cover; object-position: top; border-radius: 12px; }
 @media (max-width: 560px) { .portrait { width: 68px; height: 92px; } }
+
+/* 角色格子：像游戏里那样一排排卡片，滑着找 */
+#characterList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.8rem;
+}
+#characterList .character-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+#characterList .portrait {
+  width: 100%; height: 190px; border: 0; border-radius: 0;
+}
+#characterList .portrait-empty {
+  width: 100%; height: 190px; display: grid; place-items: center;
+  background: linear-gradient(160deg, #dff3ff, #f4fbff); color: var(--muted); font-size: 0.9rem;
+}
+#characterList .character-body { padding: 0.7rem 0.8rem 0.8rem; display: flex; flex-direction: column; gap: 0.35rem; flex: 1; }
+#characterList .character-body h2 { font-size: 1.05rem; margin: 0; }
+#characterList .character-body p { margin: 0; font-size: 0.88rem; }
+#characterList .card-actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 0.4rem; }
+#characterList .card-actions button { flex: 1; padding: 0.45rem 0.2rem; }
+#characterList .summary { margin: 0; }
+#characterList .summary ul { margin: 0.2rem 0 0; padding-left: 1.1rem; font-size: 0.88rem; }
+#characterList .weak-note { font-size: 0.85rem; }
+@media (max-width: 560px) {
+  #characterList { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+  #characterList .portrait, #characterList .portrait-empty { height: 160px; }
+}
+#characterList .summary-grid { grid-template-columns: 1fr; gap: 0.35rem; }
+#characterList .summary-item { padding: 0.4rem 0.55rem; font-size: 0.85rem; }

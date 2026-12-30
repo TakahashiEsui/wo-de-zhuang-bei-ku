@@ -42,6 +42,7 @@ const els = {
   list: document.querySelector("#characterList"),
   empty: document.querySelector("#emptyState"),
   search: document.querySelector("#searchInput"),
+  sort: document.querySelector("#sortSelect"),
   dialog: document.querySelector("#editorDialog"),
   form: document.querySelector("#editorForm"),
   editorTitle: document.querySelector("#editorTitle"),
@@ -274,21 +275,20 @@ function renderCharacter(character) {
     </article>`;
   }).join("");
   return `<article class="character-card">
-    <div class="character-head">
-      <div class="character-main">
-        ${character.portrait ? `<img class="portrait" src="${character.portrait}" alt="${escapeHtml(character.name)}立绘">` : ""}
-        <div>
-          <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
-          ${(character.level !== "" || character.power !== "")
-            ? `<p>${character.level !== "" ? `Lv${character.level}` : ""}${character.level !== "" && character.power !== "" ? " · " : ""}${character.power !== "" ? `战斗力 ${Number(character.power).toLocaleString()}` : ""}</p>` : ""}
-          <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
-        </div>
+    ${character.portrait
+      ? `<img class="portrait" src="${character.portrait}" alt="${escapeHtml(character.name)}立绘">`
+      : `<div class="portrait-empty">还没放立绘</div>`}
+    <div class="character-body">
+      <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
+      ${(character.level !== "" || character.power !== "")
+        ? `<p>${character.level !== "" ? `Lv${character.level}` : ""}${character.level !== "" && character.power !== "" ? " · " : ""}${character.power !== "" ? `战斗力 ${Number(character.power).toLocaleString()}` : ""}</p>` : ""}
+      <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
+      <div class="summary-grid">${summaryItems}</div>
+      ${character.note ? `<p class="note">备注：${escapeHtml(character.note)}</p>` : ""}
+      <div class="card-actions">
+        <button type="button" data-edit="${escapeHtml(character.id)}">编辑 / 看四件</button>
       </div>
-      <button type="button" data-edit="${escapeHtml(character.id)}">编辑</button>
     </div>
-    <div class="summary-grid">${summaryItems}</div>
-    <div class="pieces">${pieces}</div>
-    ${character.note ? `<p class="note">备注：${escapeHtml(character.note)}</p>` : ""}
   </article>`;
 }
 
@@ -512,7 +512,7 @@ async function handleQueueAction(id, action, card) {
 }
 
 async function makeThumbnail(file) {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await loadBitmap(file);
   const scale = Math.min(1, 240 / bitmap.width);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -815,6 +815,21 @@ function parseEquipmentPage(rawText) {
   return { characterName, pieces };
 }
 
+async function loadBitmap(file) {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return await createImageBitmap(img);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
 function syncPortraitPreview() {
   els.portraitPreview.hidden = !editorPortrait;
   if (editorPortrait) els.portraitImg.src = editorPortrait;
@@ -824,7 +839,7 @@ els.portraitInput.addEventListener("change", async () => {
   els.portraitInput.value = "";
   if (!file) return;
   try {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await loadBitmap(file);
     const scale = Math.min(1, 700 / bitmap.width);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
@@ -834,7 +849,7 @@ els.portraitInput.addEventListener("change", async () => {
     editorPortrait = canvas.toDataURL("image/jpeg", 0.82);
     syncPortraitPreview();
   } catch {
-    showToast("这张图读不了，换一张试试");
+    showToast("这张图浏览器读不了（多半是 HEIC 格式），先截图或转成 JPG 再选");
   }
 });
 document.querySelector("#removePortraitBtn").addEventListener("click", () => {
@@ -935,7 +950,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.4.0",
+    version: "0.5.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
