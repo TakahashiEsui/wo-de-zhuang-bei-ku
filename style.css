@@ -254,3 +254,36 @@ legend { font-weight: 700; padding: 0 0.3rem; }
 }
 #characterList .summary-grid { grid-template-columns: 1fr; gap: 0.35rem; }
 #characterList .summary-item { padding: 0.4rem 0.55rem; font-size: 0.85rem; }
+
+/* 游戏式筛选栏 */
+.game-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; }
+.game-search {
+  display: flex; align-items: center; gap: 0.4rem; background: #2b2f36; color: #fff;
+  border-radius: 10px; padding: 0.35rem 0.7rem; flex: 1 1 140px;
+}
+.game-search input { background: transparent; border: 0; color: #fff; width: 100%; font-size: 1rem; }
+.game-search input::placeholder { color: #cfd6df; }
+.burst-group { display: flex; gap: 0.35rem; }
+.burst-btn {
+  background: #2b2f36; color: #fff; border: 0; border-radius: 10px;
+  min-width: 48px; padding: 0.55rem 0.6rem; font-weight: 700; font-size: 1rem;
+}
+.burst-btn.active { background: #1e9be0; }
+.sort-box {
+  display: flex; align-items: center; gap: 0.3rem; background: #2b2f36; color: #fff;
+  border-radius: 10px; padding: 0.35rem 0.7rem;
+}
+.sort-box select { background: transparent; border: 0; color: #fff; font-size: 1rem; }
+.sort-box select option { color: #111; }
+#filterToggleBtn { background: #2b2f36; color: #fff; border: 0; border-radius: 10px; padding: 0.55rem 1rem; }
+.filter-panel { background: #f7f9fb; border: 1px solid var(--line); border-radius: 14px; padding: 0.8rem; margin-top: 0.6rem; }
+.filter-panel h3 { text-align: center; margin: 0.7rem 0 0.45rem; font-size: 0.95rem; color: var(--muted); }
+.filter-panel h3:first-child { margin-top: 0; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.filter-chip {
+  background: #2b2f36; color: #fff; border: 0; border-radius: 9px;
+  padding: 0.55rem 1rem; font-size: 0.98rem; flex: 1 1 96px;
+}
+.filter-chip.active { background: #1e9be0; }
+.fav-check { display: flex; align-items: center; gap: 0.5rem; padding-top: 1.6rem; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }

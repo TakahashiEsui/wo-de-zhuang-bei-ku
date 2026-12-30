@@ -43,6 +43,13 @@ const els = {
   empty: document.querySelector("#emptyState"),
   search: document.querySelector("#searchInput"),
   sort: document.querySelector("#sortSelect"),
+  filterPanel: document.querySelector("#filterPanel"),
+  burstInput: document.querySelector("#burstInput"),
+  classInput: document.querySelector("#classInput"),
+  codeInput: document.querySelector("#codeInput"),
+  weaponInput: document.querySelector("#weaponInput"),
+  companyInput: document.querySelector("#companyInput"),
+  favoriteInput: document.querySelector("#favoriteInput"),
   dialog: document.querySelector("#editorDialog"),
   form: document.querySelector("#editorForm"),
   editorTitle: document.querySelector("#editorTitle"),
@@ -82,6 +89,13 @@ if (!["all", "cn", "global"].includes(activeServer)) activeServer = "cn";
 let editingId = null;
 let pendingImportQueueId = null;
 let editorPortrait = "";
+const FILTER_GROUPS = [
+  ["职业", "classType", ["火力型", "防御型", "辅助型"]],
+  ["代码", "codeType", ["燃烧", "水冷", "风压", "电击", "铁甲"]],
+  ["武器", "weaponType", ["AR", "SMG", "SG", "SR", "RL", "MG"]],
+  ["企业", "company", ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常", "珍藏品"]],
+];
+const activeFilters = { burst: "", favorite: false, classType: "", codeType: "", weaponType: "", company: "" };
 let toastTimer = null;
 let queueItems = [];
 let processingQueue = false;
@@ -102,6 +116,12 @@ function emptyCharacter(name = "", server = defaultServer()) {
     server: SERVERS[server] ? server : "cn",
     level: "",
     power: "",
+    burst: "",
+    classType: "",
+    codeType: "",
+    weaponType: "",
+    company: "",
+    favorite: false,
     portrait: "",
     note: "",
     desiredTypes: [],
@@ -133,6 +153,12 @@ function normalizeCharacter(raw) {
   base.note = String(raw.note || "");
   base.level = clampNumber(raw.level, 1, 999, "");
   base.power = clampNumber(raw.power, 0, 99999999, "");
+  base.burst = ["I", "II", "III"].includes(raw.burst) ? raw.burst : "";
+  base.classType = ["火力型", "防御型", "辅助型"].includes(raw.classType) ? raw.classType : "";
+  base.codeType = ["燃烧", "水冷", "风压", "电击", "铁甲"].includes(raw.codeType) ? raw.codeType : "";
+  base.weaponType = ["AR", "SMG", "SG", "SR", "RL", "MG"].includes(raw.weaponType) ? raw.weaponType : "";
+  base.company = ["极乐净土", "米西利斯", "泰特拉", "朝圣者", "反常", "珍藏品"].includes(raw.company) ? raw.company : "";
+  base.favorite = Boolean(raw.favorite);
   base.portrait = typeof raw.portrait === "string" && raw.portrait.startsWith("data:image/")
     ? raw.portrait.slice(0, 900000) : "";
   base.desiredTypes = Array.isArray(raw.desiredTypes)
@@ -282,6 +308,12 @@ function renderCharacter(character) {
       <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
       ${(character.level !== "" || character.power !== "")
         ? `<p>${character.level !== "" ? `Lv${character.level}` : ""}${character.level !== "" && character.power !== "" ? " · " : ""}${character.power !== "" ? `战斗力 ${Number(character.power).toLocaleString()}` : ""}</p>` : ""}
+      <div class="card-tags">
+        ${character.favorite ? '<span class="tag good">★ 收藏</span>' : ""}
+        ${character.burst ? `<span class="tag">${character.burst}</span>` : ""}
+        ${[character.classType, character.codeType, character.weaponType, character.company]
+          .filter(Boolean).map((v) => `<span class="tag">${escapeHtml(v)}</span>`).join("")}
+      </div>
       <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
       <div class="summary-grid">${summaryItems}</div>
       ${character.note ? `<p class="note">备注：${escapeHtml(character.note)}</p>` : ""}
@@ -327,6 +359,12 @@ function openEditor(id = null, draft = null, importQueueId = null) {
   els.editorTitle.textContent = id ? `编辑 ${character.name}` : "添加角色";
   els.name.value = character.name;
   els.server.value = character.server;
+  els.burstInput.value = character.burst || "";
+  els.classInput.value = character.classType || "";
+  els.codeInput.value = character.codeType || "";
+  els.weaponInput.value = character.weaponType || "";
+  els.companyInput.value = character.company || "";
+  els.favoriteInput.checked = Boolean(character.favorite);
   els.level.value = character.level;
   els.power.value = character.power;
   editorPortrait = character.portrait || "";
@@ -345,6 +383,12 @@ function readEditor() {
     : emptyCharacter();
   character.name = els.name.value.trim();
   character.server = els.server.value;
+  character.burst = els.burstInput.value;
+  character.classType = els.classInput.value;
+  character.codeType = els.codeInput.value;
+  character.weaponType = els.weaponInput.value;
+  character.company = els.companyInput.value;
+  character.favorite = els.favoriteInput.checked;
   character.level = clampNumber(els.level.value, 1, 999, "");
   character.power = clampNumber(els.power.value, 0, 99999999, "");
   character.portrait = editorPortrait;
@@ -950,7 +994,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.5.0",
+    version: "0.6.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
