@@ -258,11 +258,20 @@ function renderServerTabs() {
   });
 }
 
+function renderCharacters() { render(); }
 function render() {
   renderServerTabs();
   const keyword = els.search.value.trim().toLowerCase();
   const inServer = characters.filter((c) => activeServer === "all" || c.server === activeServer);
-  const visible = inServer.filter((c) => c.name.toLowerCase().includes(keyword));
+  const sortBy = els.sort.value;
+  const visible = inServer
+    .filter((c) => c.name.toLowerCase().includes(keyword))
+    .filter((c) => !activeFilters.burst || c.burst === activeFilters.burst)
+    .filter((c) => !activeFilters.favorite || c.favorite)
+    .filter((c) => FILTER_GROUPS.every(([, field]) => !activeFilters[field] || c[field] === activeFilters[field]))
+    .sort((x, y) => sortBy === "name" ? x.name.localeCompare(y.name, "zh")
+      : sortBy === "level" ? (Number(y.level) || 0) - (Number(x.level) || 0)
+      : (Number(y.power) || 0) - (Number(x.power) || 0));
   els.empty.hidden = inServer.length !== 0;
   els.list.innerHTML = visible.map(renderCharacter).join("");
   if (inServer.length && !visible.length) {
@@ -1072,6 +1081,41 @@ document.querySelector("#emptyAddBtn").addEventListener("click", () => openEdito
 document.querySelector("#closeEditorBtn").addEventListener("click", () => els.dialog.close());
 document.querySelector("#cancelEditorBtn").addEventListener("click", () => els.dialog.close());
 els.search.addEventListener("input", render);
+els.sort.addEventListener("change", render);
+document.querySelectorAll(".burst-btn[data-burst]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeFilters.burst = activeFilters.burst === btn.dataset.burst ? "" : btn.dataset.burst;
+    document.querySelectorAll(".burst-btn[data-burst]").forEach((b) =>
+      b.classList.toggle("active", b.dataset.burst === activeFilters.burst));
+    render();
+  });
+});
+document.querySelector("#favFilterBtn").addEventListener("click", (event) => {
+  activeFilters.favorite = !activeFilters.favorite;
+  event.currentTarget.classList.toggle("active", activeFilters.favorite);
+  render();
+});
+document.querySelector("#filterToggleBtn").addEventListener("click", () => {
+  els.filterPanel.hidden = !els.filterPanel.hidden;
+});
+function buildFilterPanel() {
+  els.filterPanel.innerHTML = FILTER_GROUPS.map(([title, field, options]) => `
+    <h3>${title}</h3>
+    <div class="filter-chips">
+      ${options.map((option) => `
+        <button type="button" class="filter-chip" data-field="${field}" data-value="${option}">${option}</button>`).join("")}
+    </div>`).join("");
+  els.filterPanel.querySelectorAll(".filter-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const { field, value } = chip.dataset;
+      activeFilters[field] = activeFilters[field] === value ? "" : value;
+      els.filterPanel.querySelectorAll(`.filter-chip[data-field="${field}"]`).forEach((c) =>
+        c.classList.toggle("active", c.dataset.value === activeFilters[field]));
+      render();
+    });
+  });
+}
+buildFilterPanel();
 
 els.deleteBtn.addEventListener("click", () => {
   const character = characters.find((item) => item.id === editingId);
@@ -1110,7 +1154,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.10.0",
+    version: "0.11.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
