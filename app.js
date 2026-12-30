@@ -450,6 +450,32 @@ function queueStatusText(item) {
   }[item.status] || item.status;
 }
 
+function queueLineRows(group, lines) {
+  return [0, 1, 2].map((index) => {
+    const line = lines[index] || { type: "", tier: "", value: "" };
+    const options = ['<option value="">不填这一条</option>']
+      .concat(LINE_TYPES.map((type) =>
+        `<option value="${escapeHtml(type)}" ${line.type === type ? "selected" : ""}>${escapeHtml(type)}</option>`))
+      .join("");
+    return `<div class="queue-line-row" data-group="${group}">
+      <select data-field="type" aria-label="词条种类">${options}</select>
+      <input data-field="tier" type="number" min="1" max="15" placeholder="档" value="${line.tier ?? ""}" aria-label="档位">
+      <input data-field="value" type="number" min="0" step="0.01" placeholder="数值%" value="${line.value ?? ""}" aria-label="数值">
+    </div>`;
+  }).join("");
+}
+
+function readQueueLines(card, group) {
+  return [...card.querySelectorAll(`.queue-line-row[data-group="${group}"]`)]
+    .map((row) => normalizeLine({
+      type: row.querySelector('[data-field="type"]').value,
+      tier: row.querySelector('[data-field="tier"]').value,
+      value: row.querySelector('[data-field="value"]').value,
+    }))
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
 function renderQueue() {
   els.queueSection.hidden = queueItems.length === 0;
   const pending = queueItems.filter((i) => i.status === "pending" || i.status === "processing").length;
@@ -482,6 +508,12 @@ function renderQueue() {
         ${item.status === "processing" ? `<div class="progress"><i style="width:${Math.round((item.progress || 0) * 100)}%"></i></div>` : ""}
         ${item.status === "done" ? `
           <p class="parsed">认出：${escapeHtml(parsed)}</p>
+          <p class="hint">认错了直接在下面改，改完再确认：</p>
+          ${result.pieces
+            ? PIECES.map((piece) => `
+                <div class="queue-piece-edit"><strong>${piece.name}</strong>
+                ${queueLineRows(piece.key, result.pieces[piece.key] || [])}</div>`).join("")
+            : queueLineRows("single", lines)}
           ${result.characterName ? `<p>疑似角色：${escapeHtml(result.characterName)}</p>` : ""}
           ${(result.level || result.power) ? `<p>认出：${result.level ? `Lv${result.level}` : ""}${result.level && result.power ? " · " : ""}${result.power ? `战斗力 ${Number(result.power).toLocaleString()}` : ""}</p>` : ""}
           <div class="queue-controls">
@@ -543,13 +575,11 @@ async function handleQueueAction(id, action, card) {
     if (item.result?.power) draft.power = item.result.power;
     if (item.result?.pieces) {
       for (const piece of PIECES) {
-        draft.pieces[piece.key].lines = (item.result.pieces[piece.key] || [])
-          .slice(0, 3).map(normalizeLine).filter(Boolean);
+        draft.pieces[piece.key].lines = readQueueLines(card, piece.key);
       }
     } else {
       const pieceKey = card.querySelector('[data-role="piece"]').value;
-      draft.pieces[pieceKey].lines = (item.result?.lines || [])
-        .slice(0, 3).map(normalizeLine).filter(Boolean);
+      draft.pieces[pieceKey].lines = readQueueLines(card, "single");
     }
     openEditor(characterId || null, draft, id);
   }
@@ -994,7 +1024,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.6.0",
+    version: "0.7.0",
     exportedAt: new Date().toISOString(),
     characters,
   };

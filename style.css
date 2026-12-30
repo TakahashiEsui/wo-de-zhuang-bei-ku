@@ -287,3 +287,7 @@ legend { font-weight: 700; padding: 0 0.3rem; }
 .filter-chip.active { background: #1e9be0; }
 .fav-check { display: flex; align-items: center; gap: 0.5rem; padding-top: 1.6rem; }
 .card-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+.queue-line-row { display: grid; grid-template-columns: 1fr 64px 92px; gap: 0.45rem; margin: 0.4rem 0; }
+.queue-line-row select, .queue-line-row input { width: 100%; padding: 0.55rem 0.5rem; font-size: 1rem; }
+.queue-piece-edit { margin: 0.6rem 0; }
