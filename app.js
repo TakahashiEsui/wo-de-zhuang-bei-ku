@@ -271,6 +271,31 @@ function render() {
   els.list.querySelectorAll("[data-edit]").forEach((button) => {
     button.addEventListener("click", () => openEditor(button.dataset.edit));
   });
+  els.list.querySelectorAll("[data-inline-edit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.closest(".character-card").classList.toggle("editing");
+    });
+  });
+  els.list.querySelectorAll("[data-inline-cancel]").forEach((button) => {
+    button.addEventListener("click", () => renderCharacters());
+  });
+  els.list.querySelectorAll("[data-inline-save]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const card = button.closest(".character-card");
+      const character = characters.find((item) => item.id === button.dataset.inlineSave);
+      if (!character) return;
+      character.name = card.querySelector('[data-inline-field="name"]').value.trim() || character.name;
+      character.level = clampNumber(card.querySelector('[data-inline-field="level"]').value, 1, 999, "");
+      character.power = clampNumber(card.querySelector('[data-inline-field="power"]').value, 0, 99999999, "");
+      for (const piece of PIECES) {
+        character.pieces[piece.key].lines = readQueueLines(card, `${character.id}-${piece.key}`);
+      }
+      character.updatedAt = new Date().toISOString();
+      saveCharacters();
+      renderCharacters();
+      showToast(`${character.name} 保存好了`);
+    });
+  });
 }
 
 function renderCharacter(character) {
@@ -317,8 +342,23 @@ function renderCharacter(character) {
       <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
       <div class="summary-grid">${summaryItems}</div>
       ${character.note ? `<p class="note">备注：${escapeHtml(character.note)}</p>` : ""}
+      <div class="inline-edit" data-inline-panel="${escapeHtml(character.id)}">
+        <div class="inline-fields">
+          <input data-inline-field="name" value="${escapeHtml(character.name)}" aria-label="名字">
+          <input data-inline-field="level" type="number" placeholder="等级" value="${character.level}" aria-label="等级">
+          <input data-inline-field="power" type="number" placeholder="战斗力" value="${character.power}" aria-label="战斗力">
+        </div>
+        ${PIECES.map((piece) => `
+          <h3>${piece.name}</h3>
+          ${queueLineRows(`${character.id}-${piece.key}`, character.pieces[piece.key].lines)}`).join("")}
+        <div class="card-actions">
+          <button type="button" class="primary" data-inline-save="${escapeHtml(character.id)}">保存这个角色</button>
+          <button type="button" data-inline-cancel="${escapeHtml(character.id)}">取消</button>
+        </div>
+      </div>
       <div class="card-actions">
-        <button type="button" data-edit="${escapeHtml(character.id)}">编辑 / 看四件</button>
+        <button type="button" data-inline-edit="${escapeHtml(character.id)}">直接编辑</button>
+        <button type="button" data-edit="${escapeHtml(character.id)}">全部编辑</button>
       </div>
     </div>
   </article>`;
@@ -1070,7 +1110,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.9.0",
+    version: "0.10.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1187,7 +1227,7 @@ refreshQueue().then(() => {
 
 /* ---------- 外观设置 ---------- */
 const APPEARANCE_KEY = "wo-de-zhuang-bei-ku-appearance";
-const defaultAppearance = { color: "#2f7fb8", mode: "light", bg: "", blur: 0, frost: 40 };
+const defaultAppearance = { color: "#2f7fb8", mode: "light", bg: "", blur: 0, frost: 40, fontSize: 100, uiSize: 100 };
 let savedAppearance = { ...defaultAppearance };
 try {
   savedAppearance = { ...defaultAppearance, ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) || "{}") };
@@ -1201,6 +1241,8 @@ function applyAppearance(appearance) {
     appearance.bg ? `url("${appearance.bg}")` : "none");
   document.documentElement.style.setProperty("--bg-blur", appearance.blur);
   document.documentElement.style.setProperty("--bg-frost", appearance.bg ? appearance.frost : 100);
+  document.documentElement.style.fontSize = `${(appearance.fontSize || 100) / 100 * 16}px`;
+  document.body.style.zoom = (appearance.uiSize || 100) / 100;
 }
 applyAppearance(savedAppearance);
 
@@ -1213,6 +1255,10 @@ const appearanceEls = {
   blurNumber: document.querySelector("#bgBlurNumber"),
   frostRange: document.querySelector("#bgFrostRange"),
   frostNumber: document.querySelector("#bgFrostNumber"),
+  fontRange: document.querySelector("#fontSizeRange"),
+  fontNumber: document.querySelector("#fontSizeNumber"),
+  uiRange: document.querySelector("#uiSizeRange"),
+  uiNumber: document.querySelector("#uiSizeNumber"),
 };
 function syncAppearanceInputs() {
   appearanceEls.color.value = draftAppearance.color;
@@ -1221,6 +1267,10 @@ function syncAppearanceInputs() {
   appearanceEls.blurNumber.value = draftAppearance.blur;
   appearanceEls.frostRange.value = draftAppearance.frost;
   appearanceEls.frostNumber.value = draftAppearance.frost;
+  appearanceEls.fontRange.value = draftAppearance.fontSize || 100;
+  appearanceEls.fontNumber.value = draftAppearance.fontSize || 100;
+  appearanceEls.uiRange.value = draftAppearance.uiSize || 100;
+  appearanceEls.uiNumber.value = draftAppearance.uiSize || 100;
 }
 document.querySelector("#appearanceBtn").addEventListener("click", () => {
   draftAppearance = { ...savedAppearance };
@@ -1239,12 +1289,14 @@ appearanceEls.mode.addEventListener("change", () => {
   draftAppearance.mode = appearanceEls.mode.value;
   applyAppearance(draftAppearance);
 });
-for (const [range, number, field] of [
-  [appearanceEls.blurRange, appearanceEls.blurNumber, "blur"],
-  [appearanceEls.frostRange, appearanceEls.frostNumber, "frost"],
+for (const [range, number, field, min, max] of [
+  [appearanceEls.blurRange, appearanceEls.blurNumber, "blur", 0, 100],
+  [appearanceEls.frostRange, appearanceEls.frostNumber, "frost", 0, 100],
+  [appearanceEls.fontRange, appearanceEls.fontNumber, "fontSize", 70, 140],
+  [appearanceEls.uiRange, appearanceEls.uiNumber, "uiSize", 70, 140],
 ]) {
   const sync = (value) => {
-    draftAppearance[field] = Math.min(100, Math.max(0, Number(value) || 0));
+    draftAppearance[field] = Math.min(max, Math.max(min, Number(value) || min));
     range.value = draftAppearance[field];
     number.value = draftAppearance[field];
     applyAppearance(draftAppearance);

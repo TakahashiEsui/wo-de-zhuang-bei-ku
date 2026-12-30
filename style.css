@@ -304,7 +304,7 @@ legend { font-weight: 700; padding: 0 0.3rem; }
 /* 外观设置：主题色、白天黑夜、自定义背景 */
 .topbar-actions { display: flex; gap: 0.5rem; align-items: center; }
 body::before {
-  content: ""; position: fixed; inset: -60px; z-index: -2;
+  content: ""; position: fixed; inset: -60px; z-index: -2; pointer-events: none;
   background-image: var(--bg-image, none);
   background-size: cover; background-position: center;
   filter: blur(calc(var(--bg-blur, 0) * 0.35px));
@@ -330,3 +330,18 @@ body[data-theme="dark"] .filter-panel { background: #141d29; }
 .slider-row input[type="number"] { width: 84px; flex: none; }
 #appearanceForm { display: grid; gap: 0.9rem; }
 #appearanceForm label { display: grid; gap: 0.4rem; font-weight: 700; }
+
+/* 默认更紧凑一点 */
+main { padding: 0.7rem 0.7rem calc(1.4rem + env(safe-area-inset-bottom)); }
+.toolbar, .empty { padding: 0.8rem; border-radius: 16px; }
+#characterList { gap: 0.55rem; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+#characterList .portrait, #characterList .portrait-empty { height: 150px; }
+#characterList .character-body { padding: 0.55rem 0.6rem 0.65rem; gap: 0.25rem; }
+#characterList .character-body h2 { font-size: 0.98rem; }
+#characterList .character-body p { font-size: 0.82rem; }
+.inline-edit { display: none; }
+.character-card.editing { grid-column: 1 / -1; }
+.character-card.editing .inline-edit { display: block; margin-top: 0.6rem; }
+.inline-edit .inline-fields { display: grid; grid-template-columns: 1fr 90px 120px; gap: 0.45rem; margin-bottom: 0.5rem; }
+.inline-edit input { padding: 0.5rem; }
+.inline-edit h3 { margin: 0.55rem 0 0.2rem; font-size: 0.92rem; }
