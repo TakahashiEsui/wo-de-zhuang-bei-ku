@@ -1194,7 +1194,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.22.0",
+    version: "0.23.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1252,6 +1252,10 @@ els.aiPreset?.addEventListener("change", () => {
 });
 
 function syncSettingsForm() {
+  if (!settings.model || /deep\s*seek/i.test(settings.model) && settings.model !== "deepseek-flash") {
+    settings.model = "deepseek-flash";
+    settings.baseUrl = settings.baseUrl || "https://api.deepseek.com";
+  }
   els.recognitionMode.value = settings.mode;
   els.aiBaseUrl.value = settings.baseUrl;
   els.aiModel.value = settings.model;
