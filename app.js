@@ -8,6 +8,10 @@ window.addEventListener("error", (event) => {
 "use strict";
 
 const STORAGE_KEY = "wo-de-zhuang-bei-ku.v1";
+const safeStorage = {
+  get(key) { try { return safeStorage.get(key); } catch { return null; } },
+  set(key, value) { try { safeStorage.set(key, value); return true; } catch { return false; } },
+};
 const SETTINGS_KEY = "wo-de-zhuang-bei-ku.settings.v1";
 const SERVER_KEY = "wo-de-zhuang-bei-ku.server.v1";
 const DB_NAME = "wo-de-zhuang-bei-ku";
@@ -92,7 +96,7 @@ const els = {
 
 let characters = loadCharacters();
 let settings = loadSettings();
-let activeServer = localStorage.getItem(SERVER_KEY) || "cn";
+let activeServer = safeStorage.get(SERVER_KEY) || "cn";
 if (!["all", "cn", "global"].includes(activeServer)) activeServer = "cn";
 let editingId = null;
 let pendingImportQueueId = null;
@@ -186,7 +190,7 @@ function normalizeCharacter(raw) {
 
 function loadCharacters() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    const parsed = JSON.parse(safeStorage.get(STORAGE_KEY) || "[]");
     return Array.isArray(parsed) ? parsed.map(normalizeCharacter).filter(Boolean) : [];
   } catch { return []; }
 }
@@ -198,7 +202,7 @@ function loadSettings() {
       baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
       model: "",
       apiKey: "",
-      ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"),
+      ...JSON.parse(safeStorage.get(SETTINGS_KEY) || "{}"),
     };
   } catch {
     return { mode: "local", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "", apiKey: "" };
@@ -206,7 +210,7 @@ function loadSettings() {
 }
 
 function saveCharacters(message) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(characters));
+  safeStorage.set(STORAGE_KEY, JSON.stringify(characters));
   render();
   if (message) showToast(message);
 }
@@ -376,8 +380,7 @@ function renderCharacter(character) {
         </div>
       </div>
       <div class="card-actions">
-        <button type="button" data-inline-edit="${escapeHtml(character.id)}">直接编辑</button>
-        <button type="button" data-edit="${escapeHtml(character.id)}">全部编辑</button>
+        <button type="button" data-edit="${escapeHtml(character.id)}">编辑</button>
       </div>
     </div>
   </article>`;
@@ -697,7 +700,7 @@ async function handleQueueAction(id, action, card) {
       characters.unshift(saved);
     }
     activeServer = saved.server;
-    localStorage.setItem(SERVER_KEY, activeServer);
+    safeStorage.set(SERVER_KEY, activeServer);
     saveCharacters(`${saved.name} 的装备存好了`);
     await dbDelete(id);
     await refreshQueue();
@@ -1065,7 +1068,7 @@ document.querySelector("#removePortraitBtn")?.addEventListener("click", () => {
 document.querySelectorAll("[data-server-tab]").forEach((button) => {
   button.addEventListener("click", () => {
     activeServer = button.dataset.serverTab;
-    localStorage.setItem(SERVER_KEY, activeServer);
+    safeStorage.set(SERVER_KEY, activeServer);
     render();
   });
 });
@@ -1100,7 +1103,7 @@ els.form?.addEventListener("submit", async (event) => {
     characters.unshift(character);
   }
   activeServer = character.server;
-  localStorage.setItem(SERVER_KEY, activeServer);
+  safeStorage.set(SERVER_KEY, activeServer);
   els.dialog.close();
   saveCharacters("保存好了");
   if (pendingImportQueueId) {
@@ -1188,7 +1191,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.16.0",
+    version: "0.17.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1264,7 +1267,7 @@ document.querySelector("#cancelSettingsBtn")?.addEventListener("click", () => el
 document.querySelector("#clearKeyBtn")?.addEventListener("click", () => {
   els.aiApiKey.value = "";
   settings.apiKey = "";
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  safeStorage.set(SETTINGS_KEY, JSON.stringify(settings));
   showToast("Key 已清除");
 });
 els.settingsForm?.addEventListener("submit", (event) => {
@@ -1275,7 +1278,7 @@ els.settingsForm?.addEventListener("submit", (event) => {
     model: els.aiModel.value.trim(),
     apiKey: els.aiApiKey.value.trim(),
   };
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  safeStorage.set(SETTINGS_KEY, JSON.stringify(settings));
   els.settingsDialog.close();
   showToast(settings.mode === "ai" && (!settings.apiKey || !settings.model)
     ? "设置保存了，但 AI 识别还缺模型名或 Key，会先用本地识别"
@@ -1320,7 +1323,7 @@ const APPEARANCE_KEY = "wo-de-zhuang-bei-ku-appearance";
 const defaultAppearance = { color: "#2f7fb8", mode: "light", bg: "", blur: 0, frost: 40, fontSize: 100, uiSize: 100 };
 let savedAppearance = { ...defaultAppearance };
 try {
-  savedAppearance = { ...defaultAppearance, ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) || "{}") };
+  savedAppearance = { ...defaultAppearance, ...JSON.parse(safeStorage.get(APPEARANCE_KEY) || "{}") };
 } catch { /* 读不了就用默认 */ }
 let draftAppearance = { ...savedAppearance };
 
@@ -1420,10 +1423,33 @@ document.querySelector("#removeBgBtn")?.addEventListener("click", () => {
 document.querySelector("#saveAppearanceBtn")?.addEventListener("click", () => {
   savedAppearance = { ...draftAppearance };
   try {
-    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(savedAppearance));
+    safeStorage.set(APPEARANCE_KEY, JSON.stringify(savedAppearance));
     showToast("设置保存好了");
   } catch {
     showToast("背景图太大了存不下，换一张小一点的");
   }
   appearanceEls.dialog.close();
+});
+
+
+/* ---------- 角色页识别：只认字，不动立绘 ---------- */
+document.querySelector("#characterPageInput")?.addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  showToast("正在识别角色页，稍等一下");
+  try {
+    const item = { blob: file, server: els.server.value };
+    const result = settings.mode === "ai" && settings.apiKey && settings.model
+      ? await recognizeWithAi(item)
+      : await recognizeLocally(item);
+    if (result.characterName) els.name.value = result.characterName;
+    if (result.level) els.level.value = result.level;
+    if (result.power) els.power.value = result.power;
+    if (result.burst) els.burstInput.value = result.burst;
+    if (result.coreLevel !== "" && result.coreLevel != null) els.coreInput.value = result.coreLevel;
+    showToast("识别完了，检查一下对不对再保存");
+  } catch {
+    showToast("角色页没识别出来，换一张清楚点的截图试试");
+  }
 });
