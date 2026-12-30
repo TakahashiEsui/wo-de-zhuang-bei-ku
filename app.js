@@ -1151,21 +1151,33 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
   saveCharacters("示例载入好了");
 });
 
-document.querySelector("#exportBtn").addEventListener("click", () => {
+document.querySelector("#exportBtn").addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.11.0",
+    version: "0.12.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
+  const fileName = `我的装备库备份-${new Date().toISOString().slice(0, 10)}.json`;
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  // 手机上优先弹出分享菜单，她可以自己选存到哪个文件夹，或者发给自己
+  const file = new File([blob], fileName, { type: "application/json" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "我的装备库备份" });
+      showToast("备份发出去了，存好以后导入选这个文件就行");
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+    }
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `wo-de-zhuang-bei-ku-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
-  showToast("备份导出好了");
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`备份已下载，文件名：${fileName}，一般在手机的 Download 文件夹里`);
 });
 
 els.importInput.addEventListener("change", async () => {
