@@ -641,10 +641,10 @@ function showBigImage(item) {
   img.src = bigImageUrl;
   dialog.showModal();
 }
-document.querySelector("#closeImageBtn").addEventListener("click", () => {
+document.querySelector("#closeImageBtn")?.addEventListener("click", () => {
   document.querySelector("#imageDialog").close();
 });
-document.querySelector("#imageDialog").addEventListener("click", (event) => {
+document.querySelector("#imageDialog")?.addEventListener("click", (event) => {
   if (event.target.id === "imageDialog") event.currentTarget.close();
 });
 
@@ -1010,7 +1010,7 @@ function syncPortraitPreview() {
   els.portraitPreview.hidden = !editorPortrait;
   if (editorPortrait) els.portraitImg.src = editorPortrait;
 }
-els.portraitInput.addEventListener("change", async () => {
+els.portraitInput?.addEventListener("change", async () => {
   const file = els.portraitInput.files[0];
   els.portraitInput.value = "";
   if (!file) return;
@@ -1028,7 +1028,7 @@ els.portraitInput.addEventListener("change", async () => {
     showToast("这张图浏览器读不了（多半是 HEIC 格式），先截图或转成 JPG 再选");
   }
 });
-document.querySelector("#removePortraitBtn").addEventListener("click", () => {
+document.querySelector("#removePortraitBtn")?.addEventListener("click", () => {
   editorPortrait = "";
   syncPortraitPreview();
 });
@@ -1043,27 +1043,27 @@ document.querySelectorAll("[data-server-tab]").forEach((button) => {
   });
 });
 
-els.screenshotInput.addEventListener("change", () => {
+els.screenshotInput?.addEventListener("change", () => {
   addScreenshots(els.screenshotInput.files);
   els.screenshotInput.value = "";
 });
 ["dragenter", "dragover"].forEach((name) =>
-  els.uploadCard.addEventListener(name, (event) => {
+  els.uploadCard?.addEventListener(name, (event) => {
     event.preventDefault();
     els.uploadCard.classList.add("dragging");
   }));
 ["dragleave", "drop"].forEach((name) =>
-  els.uploadCard.addEventListener(name, (event) => {
+  els.uploadCard?.addEventListener(name, (event) => {
     event.preventDefault();
     els.uploadCard.classList.remove("dragging");
   }));
-els.uploadCard.addEventListener("drop", (event) => addScreenshots(event.dataTransfer.files));
+els.uploadCard?.addEventListener("drop", (event) => addScreenshots(event.dataTransfer.files));
 document.addEventListener("paste", (event) => {
   const files = [...(event.clipboardData?.files || [])];
   if (files.length) addScreenshots(files);
 });
 
-els.form.addEventListener("submit", async (event) => {
+els.form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const character = readEditor();
   if (!character) return;
@@ -1083,12 +1083,12 @@ els.form.addEventListener("submit", async (event) => {
   }
 });
 
-document.querySelector("#addCharacterBtn").addEventListener("click", () => openEditor());
-document.querySelector("#emptyAddBtn").addEventListener("click", () => openEditor());
-document.querySelector("#closeEditorBtn").addEventListener("click", () => els.dialog.close());
-document.querySelector("#cancelEditorBtn").addEventListener("click", () => els.dialog.close());
-els.search.addEventListener("input", render);
-els.sort.addEventListener("change", render);
+document.querySelector("#addCharacterBtn")?.addEventListener("click", () => openEditor());
+document.querySelector("#emptyAddBtn")?.addEventListener("click", () => openEditor());
+document.querySelector("#closeEditorBtn")?.addEventListener("click", () => els.dialog.close());
+document.querySelector("#cancelEditorBtn")?.addEventListener("click", () => els.dialog.close());
+els.search?.addEventListener("input", render);
+els.sort?.addEventListener("change", render);
 document.querySelectorAll(".burst-btn[data-burst]").forEach((btn) => {
   btn.addEventListener("click", () => {
     activeFilters.burst = activeFilters.burst === btn.dataset.burst ? "" : btn.dataset.burst;
@@ -1097,12 +1097,12 @@ document.querySelectorAll(".burst-btn[data-burst]").forEach((btn) => {
     render();
   });
 });
-document.querySelector("#favFilterBtn").addEventListener("click", (event) => {
+document.querySelector("#favFilterBtn")?.addEventListener("click", (event) => {
   activeFilters.favorite = !activeFilters.favorite;
   event.currentTarget.classList.toggle("active", activeFilters.favorite);
   render();
 });
-document.querySelector("#filterToggleBtn").addEventListener("click", () => {
+document.querySelector("#filterToggleBtn")?.addEventListener("click", () => {
   els.filterPanel.hidden = !els.filterPanel.hidden;
 });
 function buildFilterPanel() {
@@ -1124,7 +1124,7 @@ function buildFilterPanel() {
 }
 buildFilterPanel();
 
-els.deleteBtn.addEventListener("click", () => {
+els.deleteBtn?.addEventListener("click", () => {
   const character = characters.find((item) => item.id === editingId);
   if (!character || !confirm(`确定删除 ${character.name} 吗？删了就没了，备份里还有的话可以导入回来。`)) return;
   characters = characters.filter((item) => item.id !== editingId);
@@ -1132,7 +1132,7 @@ els.deleteBtn.addEventListener("click", () => {
   saveCharacters("已删除");
 });
 
-document.querySelector("#sampleBtn").addEventListener("click", () => {
+document.querySelector("#sampleBtn")?.addEventListener("click", () => {
   const server = defaultServer();
   if (characters.some((item) => item.name === "示例角色" && item.server === server)) {
     showToast("这个分区已经有示例角色了");
@@ -1158,10 +1158,10 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
   saveCharacters("示例载入好了");
 });
 
-document.querySelector("#exportBtn").addEventListener("click", async () => {
+document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.13.0",
+    version: "0.14.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1187,7 +1187,7 @@ document.querySelector("#exportBtn").addEventListener("click", async () => {
   showToast(`备份已下载，文件名：${fileName}，一般在手机的 Download 文件夹里`);
 });
 
-els.importInput.addEventListener("change", async () => {
+els.importInput?.addEventListener("change", async () => {
   const file = els.importInput.files[0];
   els.importInput.value = "";
   if (!file) return;
@@ -1210,7 +1210,7 @@ const AI_PRESETS = {
   deepseek: { baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
   gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "" },
 };
-els.aiPreset.addEventListener("change", () => {
+els.aiPreset?.addEventListener("change", () => {
   const preset = AI_PRESETS[els.aiPreset.value];
   if (preset) {
     els.aiBaseUrl.value = preset.baseUrl;
@@ -1225,22 +1225,22 @@ function syncSettingsForm() {
   els.aiApiKey.value = settings.apiKey;
   els.aiSettings.hidden = settings.mode !== "ai";
 }
-document.querySelector("#settingsBtn").addEventListener("click", () => {
+document.querySelector("#settingsBtn")?.addEventListener("click", () => {
   syncSettingsForm();
   els.settingsDialog.showModal();
 });
-els.recognitionMode.addEventListener("change", () => {
+els.recognitionMode?.addEventListener("change", () => {
   els.aiSettings.hidden = els.recognitionMode.value !== "ai";
 });
-document.querySelector("#closeSettingsBtn").addEventListener("click", () => els.settingsDialog.close());
-document.querySelector("#cancelSettingsBtn").addEventListener("click", () => els.settingsDialog.close());
-document.querySelector("#clearKeyBtn").addEventListener("click", () => {
+document.querySelector("#closeSettingsBtn")?.addEventListener("click", () => els.settingsDialog.close());
+document.querySelector("#cancelSettingsBtn")?.addEventListener("click", () => els.settingsDialog.close());
+document.querySelector("#clearKeyBtn")?.addEventListener("click", () => {
   els.aiApiKey.value = "";
   settings.apiKey = "";
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   showToast("Key 已清除");
 });
-els.settingsForm.addEventListener("submit", (event) => {
+els.settingsForm?.addEventListener("submit", (event) => {
   event.preventDefault();
   settings = {
     mode: els.recognitionMode.value,
@@ -1262,7 +1262,7 @@ window.addEventListener("beforeinstallprompt", (event) => {
   installPrompt = event;
   els.installBtn.hidden = false;
 });
-els.installBtn.addEventListener("click", async () => {
+els.installBtn?.addEventListener("click", async () => {
   if (!installPrompt) return;
   installPrompt.prompt();
   await installPrompt.userChoice;
@@ -1335,20 +1335,20 @@ function syncAppearanceInputs() {
   appearanceEls.uiRange.value = draftAppearance.uiSize || 100;
   appearanceEls.uiNumber.value = draftAppearance.uiSize || 100;
 }
-document.querySelector("#appearanceBtn").addEventListener("click", () => {
+document.querySelector("#appearanceBtn")?.addEventListener("click", () => {
   draftAppearance = { ...savedAppearance };
   syncAppearanceInputs();
   appearanceEls.dialog.showModal();
 });
-document.querySelector("#closeAppearanceBtn").addEventListener("click", () => {
+document.querySelector("#closeAppearanceBtn")?.addEventListener("click", () => {
   applyAppearance(savedAppearance);
   appearanceEls.dialog.close();
 });
-appearanceEls.color.addEventListener("input", () => {
+appearanceEls.color?.addEventListener("input", () => {
   draftAppearance.color = appearanceEls.color.value;
   applyAppearance(draftAppearance);
 });
-appearanceEls.mode.addEventListener("change", () => {
+appearanceEls.mode?.addEventListener("change", () => {
   draftAppearance.mode = appearanceEls.mode.value;
   applyAppearance(draftAppearance);
 });
@@ -1367,7 +1367,7 @@ for (const [range, number, field, min, max] of [
   range.addEventListener("input", () => sync(range.value));
   number.addEventListener("input", () => sync(number.value));
 }
-appearanceEls.bg.addEventListener("change", async () => {
+appearanceEls.bg?.addEventListener("change", async () => {
   const file = appearanceEls.bg.files[0];
   appearanceEls.bg.value = "";
   if (!file) return;
@@ -1385,11 +1385,11 @@ appearanceEls.bg.addEventListener("change", async () => {
     showToast("这张图浏览器读不了（多半是 HEIC 格式），先截图或转成 JPG 再选");
   }
 });
-document.querySelector("#removeBgBtn").addEventListener("click", () => {
+document.querySelector("#removeBgBtn")?.addEventListener("click", () => {
   draftAppearance.bg = "";
   applyAppearance(draftAppearance);
 });
-document.querySelector("#saveAppearanceBtn").addEventListener("click", () => {
+document.querySelector("#saveAppearanceBtn")?.addEventListener("click", () => {
   savedAppearance = { ...draftAppearance };
   try {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(savedAppearance));
