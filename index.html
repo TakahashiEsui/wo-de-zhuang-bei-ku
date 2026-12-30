@@ -13,10 +13,10 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.14.0</p>
+      <p>妮姬词条总汇 · 软件版 v0.15.0</p>
     </div>
     <div class="topbar-actions">
-      <button id="appearanceBtn" type="button">⚙ 设置</button>
+      <button id="appearanceBtn" type="button" onclick="window.__openAppearance && window.__openAppearance()">⚙ 设置</button>
       <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
     </div>
   </header>
@@ -295,7 +295,7 @@
   </dialog>
 
   <dialog id="imageDialog" class="image-dialog">
-    <button id="closeImageBtn" type="button" aria-label="关闭大图">×</button>
+    <button id="closeImageBtn" type="button" aria-label="关闭大图" onclick="document.querySelector('#imageDialog').close()">×</button>
     <img id="bigImage" alt="截图大图">
   </dialog>
 </body>

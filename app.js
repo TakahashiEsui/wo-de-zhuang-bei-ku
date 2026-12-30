@@ -1122,7 +1122,7 @@ function buildFilterPanel() {
     });
   });
 }
-buildFilterPanel();
+try { buildFilterPanel(); } catch (e) { console.warn(e); }
 
 els.deleteBtn?.addEventListener("click", () => {
   const character = characters.find((item) => item.id === editingId);
@@ -1161,7 +1161,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.14.0",
+    version: "0.15.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1276,8 +1276,8 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) processQueue();
 });
 
-render();
-refreshQueue().then(() => {
+try { render(); } catch (e) { console.warn(e); }
+refreshQueue().catch(() => {}).then(() => {
   // 上次关页面时识别到一半的，重新排队接着处理
   const stuck = queueItems.filter((item) => item.status === "processing");
   Promise.all(stuck.map((item) => {
@@ -1335,11 +1335,12 @@ function syncAppearanceInputs() {
   appearanceEls.uiRange.value = draftAppearance.uiSize || 100;
   appearanceEls.uiNumber.value = draftAppearance.uiSize || 100;
 }
-document.querySelector("#appearanceBtn")?.addEventListener("click", () => {
+window.__openAppearance = () => {
   draftAppearance = { ...savedAppearance };
   syncAppearanceInputs();
   appearanceEls.dialog.showModal();
-});
+};
+document.querySelector("#appearanceBtn")?.addEventListener("click", window.__openAppearance);
 document.querySelector("#closeAppearanceBtn")?.addEventListener("click", () => {
   applyAppearance(savedAppearance);
   appearanceEls.dialog.close();
