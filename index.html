@@ -13,9 +13,12 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.8.0</p>
+      <p>妮姬词条总汇 · 软件版 v0.9.0</p>
     </div>
-    <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
+    <div class="topbar-actions">
+      <button id="appearanceBtn" type="button">⚙ 设置</button>
+      <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
+    </div>
   </header>
 
   <main>
@@ -240,6 +243,44 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="app.js"></script>
+  <dialog id="appearanceDialog">
+    <form method="dialog" id="appearanceForm">
+      <div class="dialog-head">
+        <h2>设置</h2>
+        <button id="closeAppearanceBtn" type="button" aria-label="关闭">×</button>
+      </div>
+      <label>主题颜色
+        <input id="themeColorInput" type="color" value="#2f7fb8">
+      </label>
+      <label>白天 / 黑夜
+        <select id="themeModeInput">
+          <option value="light">白天</option>
+          <option value="dark">黑夜</option>
+        </select>
+      </label>
+      <label>自定义背景图
+        <input id="bgInput" type="file" accept="image/*">
+      </label>
+      <button id="removeBgBtn" type="button">不要背景图</button>
+      <label>壁纸模糊度（%）
+        <span class="slider-row">
+          <input id="bgBlurRange" type="range" min="0" max="100" value="0">
+          <input id="bgBlurNumber" type="number" min="0" max="100" value="0">
+        </span>
+      </label>
+      <label>壁纸磨砂度（%，越大越像磨砂玻璃）
+        <span class="slider-row">
+          <input id="bgFrostRange" type="range" min="0" max="100" value="40">
+          <input id="bgFrostNumber" type="number" min="0" max="100" value="40">
+        </span>
+      </label>
+      <div class="dialog-actions">
+        <button id="saveAppearanceBtn" class="primary" type="button">保存设置</button>
+      </div>
+      <p class="hint">改的时候能直接看到效果，点保存才算数；不保存关掉就变回去。</p>
+    </form>
+  </dialog>
+
   <dialog id="imageDialog" class="image-dialog">
     <button id="closeImageBtn" type="button" aria-label="关闭大图">×</button>
     <img id="bigImage" alt="截图大图">

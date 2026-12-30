@@ -1070,7 +1070,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.8.0",
+    version: "0.9.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
@@ -1183,3 +1183,104 @@ refreshQueue().then(() => {
     return dbPut(item);
   })).then(() => processQueue());
 }).catch(() => showToast("截图队列读不了，手动录入还能用"));
+
+
+/* ---------- 外观设置 ---------- */
+const APPEARANCE_KEY = "wo-de-zhuang-bei-ku-appearance";
+const defaultAppearance = { color: "#2f7fb8", mode: "light", bg: "", blur: 0, frost: 40 };
+let savedAppearance = { ...defaultAppearance };
+try {
+  savedAppearance = { ...defaultAppearance, ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) || "{}") };
+} catch { /* 读不了就用默认 */ }
+let draftAppearance = { ...savedAppearance };
+
+function applyAppearance(appearance) {
+  document.body.dataset.theme = appearance.mode;
+  document.documentElement.style.setProperty("--blue", appearance.color);
+  document.documentElement.style.setProperty("--bg-image",
+    appearance.bg ? `url("${appearance.bg}")` : "none");
+  document.documentElement.style.setProperty("--bg-blur", appearance.blur);
+  document.documentElement.style.setProperty("--bg-frost", appearance.bg ? appearance.frost : 100);
+}
+applyAppearance(savedAppearance);
+
+const appearanceEls = {
+  dialog: document.querySelector("#appearanceDialog"),
+  color: document.querySelector("#themeColorInput"),
+  mode: document.querySelector("#themeModeInput"),
+  bg: document.querySelector("#bgInput"),
+  blurRange: document.querySelector("#bgBlurRange"),
+  blurNumber: document.querySelector("#bgBlurNumber"),
+  frostRange: document.querySelector("#bgFrostRange"),
+  frostNumber: document.querySelector("#bgFrostNumber"),
+};
+function syncAppearanceInputs() {
+  appearanceEls.color.value = draftAppearance.color;
+  appearanceEls.mode.value = draftAppearance.mode;
+  appearanceEls.blurRange.value = draftAppearance.blur;
+  appearanceEls.blurNumber.value = draftAppearance.blur;
+  appearanceEls.frostRange.value = draftAppearance.frost;
+  appearanceEls.frostNumber.value = draftAppearance.frost;
+}
+document.querySelector("#appearanceBtn").addEventListener("click", () => {
+  draftAppearance = { ...savedAppearance };
+  syncAppearanceInputs();
+  appearanceEls.dialog.showModal();
+});
+document.querySelector("#closeAppearanceBtn").addEventListener("click", () => {
+  applyAppearance(savedAppearance);
+  appearanceEls.dialog.close();
+});
+appearanceEls.color.addEventListener("input", () => {
+  draftAppearance.color = appearanceEls.color.value;
+  applyAppearance(draftAppearance);
+});
+appearanceEls.mode.addEventListener("change", () => {
+  draftAppearance.mode = appearanceEls.mode.value;
+  applyAppearance(draftAppearance);
+});
+for (const [range, number, field] of [
+  [appearanceEls.blurRange, appearanceEls.blurNumber, "blur"],
+  [appearanceEls.frostRange, appearanceEls.frostNumber, "frost"],
+]) {
+  const sync = (value) => {
+    draftAppearance[field] = Math.min(100, Math.max(0, Number(value) || 0));
+    range.value = draftAppearance[field];
+    number.value = draftAppearance[field];
+    applyAppearance(draftAppearance);
+  };
+  range.addEventListener("input", () => sync(range.value));
+  number.addEventListener("input", () => sync(number.value));
+}
+appearanceEls.bg.addEventListener("change", async () => {
+  const file = appearanceEls.bg.files[0];
+  appearanceEls.bg.value = "";
+  if (!file) return;
+  try {
+    const bitmap = await loadBitmap(file);
+    const scale = Math.min(1, 1200 / bitmap.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    draftAppearance.bg = canvas.toDataURL("image/jpeg", 0.82);
+    applyAppearance(draftAppearance);
+  } catch {
+    showToast("这张图浏览器读不了（多半是 HEIC 格式），先截图或转成 JPG 再选");
+  }
+});
+document.querySelector("#removeBgBtn").addEventListener("click", () => {
+  draftAppearance.bg = "";
+  applyAppearance(draftAppearance);
+});
+document.querySelector("#saveAppearanceBtn").addEventListener("click", () => {
+  savedAppearance = { ...draftAppearance };
+  try {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(savedAppearance));
+    showToast("设置保存好了");
+  } catch {
+    showToast("背景图太大了存不下，换一张小一点的");
+  }
+  appearanceEls.dialog.close();
+});

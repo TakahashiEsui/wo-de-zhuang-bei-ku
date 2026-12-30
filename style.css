@@ -300,3 +300,33 @@ legend { font-weight: 700; padding: 0 0.3rem; }
   position: absolute; top: 0.4rem; right: 0.4rem; width: 44px; height: 44px;
   border-radius: 50%; border: 0; font-size: 1.4rem; background: rgba(0,0,0,0.55); color: #fff;
 }
+
+/* 外观设置：主题色、白天黑夜、自定义背景 */
+.topbar-actions { display: flex; gap: 0.5rem; align-items: center; }
+body::before {
+  content: ""; position: fixed; inset: -60px; z-index: -2;
+  background-image: var(--bg-image, none);
+  background-size: cover; background-position: center;
+  filter: blur(calc(var(--bg-blur, 0) * 0.35px));
+}
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background: var(--bg);
+  opacity: calc(var(--bg-frost, 40) / 100);
+  pointer-events: none;
+}
+body[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10161f; --card: #1a2330; --text: #e8f1f8; --muted: #9db4c6;
+  --line: #2c3d50; --soft: #22344a;
+}
+body[data-theme="dark"] .topbar { background: rgba(16, 22, 31, 0.94); }
+body[data-theme="dark"] input, body[data-theme="dark"] select, body[data-theme="dark"] textarea {
+  background: #141d29; color: var(--text);
+}
+body[data-theme="dark"] .filter-panel { background: #141d29; }
+.slider-row { display: flex; gap: 0.7rem; align-items: center; }
+.slider-row input[type="range"] { flex: 1; }
+.slider-row input[type="number"] { width: 84px; flex: none; }
+#appearanceForm { display: grid; gap: 0.9rem; }
+#appearanceForm label { display: grid; gap: 0.4rem; font-weight: 700; }
