@@ -885,7 +885,6 @@ async function recognizeWithAi(item) {
     },
     body: JSON.stringify({
       model: settings.model,
-      temperature: 0,
       messages: [{
         role: "user",
         content: [
@@ -895,7 +894,10 @@ async function recognizeWithAi(item) {
       }],
     }),
   });
-  if (!response.ok) throw new Error(`AI 接口返回 ${response.status}，检查地址、模型名和 Key`);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).slice(0, 160);
+    throw new Error(`AI 接口返回 ${response.status}：${detail || "检查地址、模型名和 Key"}`);
+  }
   const data = await response.json();
   const text = data?.choices?.[0]?.message?.content || "";
   const jsonText = text.match(/\{[\s\S]*\}/)?.[0];
@@ -1192,7 +1194,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.21.0",
+    version: "0.22.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
