@@ -435,7 +435,7 @@ function openEditor(id = null, draft = null, importQueueId = null) {
   els.note.value = character.note;
   els.deleteBtn.hidden = !id;
   buildDesiredEditor(character.desiredTypes);
-  buildPiecesEditor(character);
+  els.piecesEditor.innerHTML = "";
   els.dialog.showModal();
   els.name.focus();
 }
@@ -1191,7 +1191,7 @@ document.querySelector("#sampleBtn")?.addEventListener("click", () => {
 document.querySelector("#exportBtn")?.addEventListener("click", async () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.20.0",
+    version: "0.21.0",
     exportedAt: new Date().toISOString(),
     characters,
   };
