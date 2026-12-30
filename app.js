@@ -48,6 +48,11 @@ const els = {
   name: document.querySelector("#nameInput"),
   server: document.querySelector("#serverInput"),
   note: document.querySelector("#noteInput"),
+  level: document.querySelector("#levelInput"),
+  power: document.querySelector("#powerInput"),
+  portraitInput: document.querySelector("#portraitInput"),
+  portraitPreview: document.querySelector("#portraitPreview"),
+  portraitImg: document.querySelector("#portraitImg"),
   desired: document.querySelector("#desiredTypes"),
   piecesEditor: document.querySelector("#piecesEditor"),
   deleteBtn: document.querySelector("#deleteCharacterBtn"),
@@ -75,6 +80,7 @@ let activeServer = localStorage.getItem(SERVER_KEY) || "cn";
 if (!["all", "cn", "global"].includes(activeServer)) activeServer = "cn";
 let editingId = null;
 let pendingImportQueueId = null;
+let editorPortrait = "";
 let toastTimer = null;
 let queueItems = [];
 let processingQueue = false;
@@ -93,6 +99,9 @@ function emptyCharacter(name = "", server = defaultServer()) {
     id: makeId(),
     name,
     server: SERVERS[server] ? server : "cn",
+    level: "",
+    power: "",
+    portrait: "",
     note: "",
     desiredTypes: [],
     pieces: Object.fromEntries(PIECES.map((piece) => [piece.key, emptyPiece()])),
@@ -121,6 +130,10 @@ function normalizeCharacter(raw) {
   if (!base.name) return null;
   base.id = String(raw.id || base.id);
   base.note = String(raw.note || "");
+  base.level = clampNumber(raw.level, 1, 999, "");
+  base.power = clampNumber(raw.power, 0, 99999999, "");
+  base.portrait = typeof raw.portrait === "string" && raw.portrait.startsWith("data:image/")
+    ? raw.portrait.slice(0, 900000) : "";
   base.desiredTypes = Array.isArray(raw.desiredTypes)
     ? raw.desiredTypes.filter((type) => LINE_TYPES.includes(type))
     : [];
@@ -262,9 +275,14 @@ function renderCharacter(character) {
   }).join("");
   return `<article class="character-card">
     <div class="character-head">
-      <div>
-        <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
-        <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
+      <div class="character-main">
+        ${character.portrait ? `<img class="portrait" src="${character.portrait}" alt="${escapeHtml(character.name)}立绘">` : ""}
+        <div>
+          <h2>${escapeHtml(character.name)} <span class="tag">${SERVERS[character.server]}</span></h2>
+          ${(character.level !== "" || character.power !== "")
+            ? `<p>${character.level !== "" ? `Lv${character.level}` : ""}${character.level !== "" && character.power !== "" ? " · " : ""}${character.power !== "" ? `战斗力 ${Number(character.power).toLocaleString()}` : ""}</p>` : ""}
+          <p>${escapeHtml(desiredText)} · 共 ${summary.lines.length}/12 条</p>
+        </div>
       </div>
       <button type="button" data-edit="${escapeHtml(character.id)}">编辑</button>
     </div>
@@ -309,6 +327,10 @@ function openEditor(id = null, draft = null, importQueueId = null) {
   els.editorTitle.textContent = id ? `编辑 ${character.name}` : "添加角色";
   els.name.value = character.name;
   els.server.value = character.server;
+  els.level.value = character.level;
+  els.power.value = character.power;
+  editorPortrait = character.portrait || "";
+  syncPortraitPreview();
   els.note.value = character.note;
   els.deleteBtn.hidden = !id;
   buildDesiredEditor(character.desiredTypes);
@@ -323,6 +345,9 @@ function readEditor() {
     : emptyCharacter();
   character.name = els.name.value.trim();
   character.server = els.server.value;
+  character.level = clampNumber(els.level.value, 1, 999, "");
+  character.power = clampNumber(els.power.value, 0, 99999999, "");
+  character.portrait = editorPortrait;
   character.note = els.note.value.trim();
   character.desiredTypes = [...els.desired.querySelectorAll("input:checked")].map((input) => input.value);
   character.updatedAt = new Date().toISOString();
@@ -414,6 +439,7 @@ function renderQueue() {
         ${item.status === "done" ? `
           <p class="parsed">认出：${escapeHtml(parsed)}</p>
           ${result.characterName ? `<p>疑似角色：${escapeHtml(result.characterName)}</p>` : ""}
+          ${(result.level || result.power) ? `<p>认出：${result.level ? `Lv${result.level}` : ""}${result.level && result.power ? " · " : ""}${result.power ? `战斗力 ${Number(result.power).toLocaleString()}` : ""}</p>` : ""}
           <div class="queue-controls">
             <label>存到哪个角色<select data-role="character">${characterOptions}</select></label>
             ${result.pieces
@@ -469,6 +495,8 @@ async function handleQueueAction(id, action, card) {
     } else {
       draft = emptyCharacter(item.result?.characterName || "", item.server);
     }
+    if (item.result?.level) draft.level = item.result.level;
+    if (item.result?.power) draft.power = item.result.power;
     if (item.result?.pieces) {
       for (const piece of PIECES) {
         draft.pieces[piece.key].lines = (item.result.pieces[piece.key] || [])
@@ -605,6 +633,7 @@ async function recognizeLocally(item) {
   const page = parseEquipmentPage(rawText);
   return {
     characterName: page?.characterName || "",
+    ...parseLevelPower(rawText),
     piece: guessPiece(rawText),
     pieces: page?.pieces || null,
     lines: page ? Object.values(page.pieces).flat() : parseLinesFromText(rawText),
@@ -646,7 +675,7 @@ async function recognizeWithAi(item) {
   const base = settings.baseUrl.replace(/\/$/, "");
   const prompt = [
     "这是游戏《胜利女神：妮姬》的一张装备截图。请只输出 JSON，不要解释。",
-    '格式：{"characterName":"角色名或空字符串","piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"pieces":{"head":[],"body":[],"arm":[],"leg":[]},"rawText":"截图里和词条有关的原文"}。如果截图里有四件装备，就把每件的词条分别填进 pieces，顺序按头、甲、手、鞋判断；只有一件时 pieces 留空数组，词条填 lines。',
+    '格式：{"characterName":"角色名或空字符串","level":等级数字或null,"power":战斗力数字或null,"piece":"head/arm/body/leg 之一或空字符串","lines":[{"type":"词条种类","tier":档位数字或null,"value":数值百分比数字或null}],"pieces":{"head":[],"body":[],"arm":[],"leg":[]},"rawText":"截图里和词条有关的原文"}。如果截图里有四件装备，就把每件的词条分别填进 pieces，顺序按头、甲、手、鞋判断；只有一件时 pieces 留空数组，词条填 lines。',
     `词条种类只能从这些里选：${LINE_TYPES.join("、")}。`,
     "看不清就留空，不要编。最多 3 条词条。",
   ].join("\n");
@@ -681,6 +710,8 @@ async function recognizeWithAi(item) {
     : null;
   return {
     characterName: String(parsed.characterName || ""),
+    level: clampNumber(parsed.level, 1, 999, ""),
+    power: clampNumber(parsed.power, 0, 99999999, ""),
     piece: PIECES.some((p) => p.key === parsed.piece) ? parsed.piece : guessPiece(text),
     pieces: aiPieces,
     lines: aiPieces
@@ -689,6 +720,16 @@ async function recognizeWithAi(item) {
           .map(normalizeLine).filter(Boolean),
     rawText: String(parsed.rawText || text),
     source: "ai",
+  };
+}
+
+function parseLevelPower(text) {
+  const compact = text.replace(/\s+/g, "");
+  const level = compact.match(/Lv\.?([0-9]{1,3})/i)?.[1];
+  const power = compact.match(/(?:POWER|戰鬥力|战斗力|戰力|战力)[^0-9]{0,6}([0-9]{4,})/i)?.[1];
+  return {
+    level: level ? Number(level) : "",
+    power: power ? Number(power) : "",
   };
 }
 
@@ -773,6 +814,33 @@ function parseEquipmentPage(rawText) {
     !/裝備|装备|技能|收藏|魔方|體力|体力|攻擊|攻击|防禦|防御/.test(line)) || "";
   return { characterName, pieces };
 }
+
+function syncPortraitPreview() {
+  els.portraitPreview.hidden = !editorPortrait;
+  if (editorPortrait) els.portraitImg.src = editorPortrait;
+}
+els.portraitInput.addEventListener("change", async () => {
+  const file = els.portraitInput.files[0];
+  els.portraitInput.value = "";
+  if (!file) return;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 700 / bitmap.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    editorPortrait = canvas.toDataURL("image/jpeg", 0.82);
+    syncPortraitPreview();
+  } catch {
+    showToast("这张图读不了，换一张试试");
+  }
+});
+document.querySelector("#removePortraitBtn").addEventListener("click", () => {
+  editorPortrait = "";
+  syncPortraitPreview();
+});
 
 /* ---------- 事件 ---------- */
 
@@ -867,7 +935,7 @@ document.querySelector("#sampleBtn").addEventListener("click", () => {
 document.querySelector("#exportBtn").addEventListener("click", () => {
   const backup = {
     app: "wo-de-zhuang-bei-ku",
-    version: "0.3.3",
+    version: "0.4.0",
     exportedAt: new Date().toISOString(),
     characters,
   };

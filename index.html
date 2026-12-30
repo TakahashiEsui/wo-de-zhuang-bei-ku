@@ -13,7 +13,7 @@
   <header class="topbar">
     <div>
       <h1>我的装备库</h1>
-      <p>妮姬词条总汇 · 软件版 v0.3.3</p>
+      <p>妮姬词条总汇 · 软件版 v0.4.0</p>
     </div>
     <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
   </header>
@@ -93,6 +93,26 @@
             <option value="global">国际服</option>
           </select>
         </label>
+      </div>
+
+      <div class="two-cols">
+        <label>
+          等级
+          <input id="levelInput" type="number" min="1" max="999" placeholder="比如 210">
+        </label>
+        <label>
+          战斗力
+          <input id="powerInput" type="number" min="0" placeholder="比如 51356">
+        </label>
+      </div>
+
+      <label>
+        立绘图（可选，选一张角色图就行）
+        <input id="portraitInput" type="file" accept="image/*">
+      </label>
+      <div id="portraitPreview" class="portrait-preview" hidden>
+        <img id="portraitImg" alt="立绘预览">
+        <button id="removePortraitBtn" type="button">不要这张图</button>
       </div>
 
       <fieldset>
