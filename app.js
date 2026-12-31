@@ -1271,7 +1271,7 @@ els.importInput?.addEventListener("change", async () => {
 
 const AI_PRESETS = {
   deepseek: { baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
-  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.8-flash" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "" },
 };
 els.aiPreset?.addEventListener("change", () => {
   const preset = AI_PRESETS[els.aiPreset.value];
@@ -1333,6 +1333,15 @@ els.settingsForm?.addEventListener("submit", (event) => {
     if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("invalid protocol");
   } catch {
     showToast("接口地址格式不正确，请填写完整的 https:// 地址");
+    return;
+  }
+  const endpoint = nextSettings.baseUrl.toLowerCase();
+  if (/^deepseek-/i.test(nextSettings.model) && endpoint.includes("generativelanguage.googleapis.com")) {
+    showToast("模型名是 DeepSeek，但接口地址是 Gemini。请选择 DeepSeek 预设，或改成对应的 Gemini 模型名。");
+    return;
+  }
+  if (/^gemini-/i.test(nextSettings.model) && endpoint.includes("api.deepseek.com")) {
+    showToast("模型名是 Gemini，但接口地址是 DeepSeek。请选择 Gemini 预设，或改成对应的 DeepSeek 模型名。");
     return;
   }
   settings = nextSettings;
