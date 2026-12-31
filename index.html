@@ -16,7 +16,7 @@
       <p>妮姬词条总汇 · 软件版 v0.23.0</p>
     </div>
     <div class="topbar-actions">
-      <button id="appearanceBtn" type="button" onclick="window.__openAppearance && window.__openAppearance()">⚙ 设置</button>
+      <button id="appearanceBtn" type="button">⚙ 设置</button>
       <button id="addCharacterBtn" class="primary" type="button">＋ 添加角色</button>
     </div>
   </header>
@@ -250,14 +250,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script>
-    // 设置按钮保险：主程序就算出错，这个也能打开设置
-    window.__openAppearance = function () {
-      var d = document.querySelector("#appearanceDialog");
-      if (d && !d.open) d.showModal();
-    };
-  </script>
-  <script src="app.js"></script>
   <dialog id="appearanceDialog">
     <form method="dialog" id="appearanceForm">
       <div class="dialog-head">
@@ -312,5 +304,6 @@
     <button id="closeImageBtn" type="button" aria-label="关闭大图" onclick="document.querySelector('#imageDialog').close()">×</button>
     <img id="bigImage" alt="截图大图">
   </dialog>
+  <script src="app.js"></script>
 </body>
 </html>
