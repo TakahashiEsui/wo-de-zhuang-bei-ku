@@ -9,8 +9,18 @@ window.addEventListener("error", (event) => {
 
 const STORAGE_KEY = "wo-de-zhuang-bei-ku.v1";
 const safeStorage = {
-  get(key) { try { return safeStorage.get(key); } catch { return null; } },
-  set(key, value) { try { safeStorage.set(key, value); return true; } catch { return false; } },
+  get(key) {
+    try { return window.localStorage.getItem(key); }
+    catch { return null; }
+  },
+  set(key, value) {
+    try { window.localStorage.setItem(key, value); return true; }
+    catch { return false; }
+  },
+  remove(key) {
+    try { window.localStorage.removeItem(key); return true; }
+    catch { return false; }
+  },
 };
 const SETTINGS_KEY = "wo-de-zhuang-bei-ku.settings.v1";
 const SERVER_KEY = "wo-de-zhuang-bei-ku.server.v1";
@@ -210,9 +220,14 @@ function loadSettings() {
 }
 
 function saveCharacters(message) {
-  safeStorage.set(STORAGE_KEY, JSON.stringify(characters));
+  const stored = safeStorage.set(STORAGE_KEY, JSON.stringify(characters));
   render();
+  if (!stored) {
+    showToast("角色暂时只保存在当前页面：浏览器存储空间不足或不可用。请先导出备份，再减少立绘/背景图片后重试。");
+    return false;
+  }
   if (message) showToast(message);
+  return true;
 }
 
 function showToast(message) {
@@ -563,8 +578,11 @@ function renderQueue() {
       .concat(sameServer.map((c) =>
         `<option value="${escapeHtml(c.id)}" ${(item.selectedCharacterId ? item.selectedCharacterId === c.id : result.characterName === c.name) ? "selected" : ""}>${escapeHtml(c.name)}</option>`))
       .join("");
-    const pieceOptions = PIECES.map((piece) =>
-      `<option value="${piece.key}" ${(item.selectedPiece || result.piece) === piece.key ? "selected" : ""}>${piece.name}</option>`).join("");
+    const pieceOptions = [
+      `<option value="" ${!(item.selectedPiece || result.piece) ? "selected" : ""}>没认出来，请手动选择</option>`,
+      ...PIECES.map((piece) =>
+        `<option value="${piece.key}" ${(item.selectedPiece || result.piece) === piece.key ? "selected" : ""}>${piece.name}</option>`)
+    ].join("");
     return `<article class="queue-item" data-queue-id="${escapeHtml(item.id)}">
       <img src="${item.thumbnail}" alt="截图缩略图，点开看大图" data-view-image title="点开看大图">
       <div>
@@ -692,6 +710,10 @@ async function handleQueueAction(id, action, card) {
       }
     } else {
       const pieceKey = card.querySelector('[data-role="piece"]').value;
+      if (!PIECES.some((piece) => piece.key === pieceKey)) {
+        showToast("还没判断出装备部位，请先手动选择头、身、手或脚。");
+        return;
+      }
       draft.pieces[pieceKey].lines = readQueueLines(card, "single");
     }
     const saved = normalizeCharacter(draft);
@@ -827,6 +849,9 @@ async function recognizeLocally(item) {
   const prepared = await prepareForOcr(item.blob).catch(() => item.blob);
   const { data } = await ocrWorker.recognize(prepared);
   const rawText = data.text || "";
+  if (!rawText.trim()) {
+    throw new Error("本地识别没有读到文字。请换清晰原图，或在识别设置中使用支持图片输入的 AI。");
+  }
   const page = parseEquipmentPage(rawText);
   return {
     characterName: page?.characterName || "",
@@ -948,7 +973,8 @@ function guessPiece(text) {
   if (/手套|手部|gloves|arm/.test(lower)) return "arm";
   if (/胸甲|躯干|身体|body|armor/.test(lower)) return "body";
   if (/鞋|腿部|脚部|boots|leg/.test(lower)) return "leg";
-  return "head";
+  // 不确定时留空，交给用户选择，不能把未知装备默认为头部。
+  return "";
 }
 
 function classifyLineWindow(windowText) {
@@ -1061,10 +1087,14 @@ els.portraitInput?.addEventListener("change", async () => {
     showToast("这张图浏览器读不了（多半是 HEIC 格式），先截图或转成 JPG 再选");
   }
 });
-document.querySelector("#removePortraitBtn")?.addEventListener("click", () => {
+els.dialog?.addEventListener("click", (event) => {
+  const button = event.target.closest("#removePortraitBtn");
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
   editorPortrait = "";
   syncPortraitPreview();
-});
+}, true);
 
 /* ---------- 事件 ---------- */
 
@@ -1241,7 +1271,7 @@ els.importInput?.addEventListener("change", async () => {
 
 const AI_PRESETS = {
   deepseek: { baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
-  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.8-flash" },
 };
 els.aiPreset?.addEventListener("change", () => {
   const preset = AI_PRESETS[els.aiPreset.value];
@@ -1252,9 +1282,22 @@ els.aiPreset?.addEventListener("change", () => {
 });
 
 function syncSettingsForm() {
-  if (!settings.model || /deep\s*seek/i.test(settings.model) && settings.model !== "deepseek-flash") {
-    settings.model = "deepseek-flash";
-    settings.baseUrl = settings.baseUrl || "https://api.deepseek.com";
+  const model = String(settings.model || "").trim();
+  const baseUrl = String(settings.baseUrl || "").trim().toLowerCase();
+  // 优先按模型名识别服务商，避免出现 DeepSeek 模型却请求 Gemini 地址的组合。
+  const presetName = /^deepseek-/i.test(model) ? "deepseek"
+    : /^gemini-/i.test(model) ? "gemini"
+    : baseUrl.includes("api.deepseek.com") ? "deepseek"
+    : baseUrl.includes("generativelanguage.googleapis.com") ? "gemini"
+    : "custom";
+  els.aiPreset.value = presetName;
+  if (presetName !== "custom") {
+    const preset = AI_PRESETS[presetName];
+    if (!settings.model) settings.model = preset.model;
+    const mismatchedEndpoint = presetName === "deepseek"
+      ? baseUrl.includes("generativelanguage.googleapis.com")
+      : baseUrl.includes("api.deepseek.com");
+    if (!settings.baseUrl || mismatchedEndpoint) settings.baseUrl = preset.baseUrl;
   }
   els.recognitionMode.value = settings.mode;
   els.aiBaseUrl.value = settings.baseUrl;
@@ -1274,22 +1317,34 @@ document.querySelector("#cancelSettingsBtn")?.addEventListener("click", () => el
 document.querySelector("#clearKeyBtn")?.addEventListener("click", () => {
   els.aiApiKey.value = "";
   settings.apiKey = "";
-  safeStorage.set(SETTINGS_KEY, JSON.stringify(settings));
-  showToast("Key 已清除");
+  const stored = safeStorage.set(SETTINGS_KEY, JSON.stringify(settings));
+  showToast(stored ? "Key 已清除" : "Key 已在当前页面清空，但浏览器未能保存更改");
 });
 els.settingsForm?.addEventListener("submit", (event) => {
   event.preventDefault();
-  settings = {
+  const nextSettings = {
     mode: els.recognitionMode.value,
-    baseUrl: els.aiBaseUrl.value.trim() || "https://generativelanguage.googleapis.com/v1beta/openai",
+    baseUrl: els.aiBaseUrl.value.trim().replace(/\/$/, "") || "https://api.deepseek.com",
     model: els.aiModel.value.trim(),
     apiKey: els.aiApiKey.value.trim(),
   };
-  safeStorage.set(SETTINGS_KEY, JSON.stringify(settings));
+  try {
+    const parsedUrl = new URL(nextSettings.baseUrl);
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("invalid protocol");
+  } catch {
+    showToast("接口地址格式不正确，请填写完整的 https:// 地址");
+    return;
+  }
+  settings = nextSettings;
+  const stored = safeStorage.set(SETTINGS_KEY, JSON.stringify(settings));
   els.settingsDialog.close();
-  showToast(settings.mode === "ai" && (!settings.apiKey || !settings.model)
-    ? "设置保存了，但 AI 识别还缺模型名或 Key，会先用本地识别"
-    : "设置保存好了");
+  if (!stored) {
+    showToast("设置本次仅在页面内生效，浏览器未能保存。请检查存储空间。");
+  } else {
+    showToast(settings.mode === "ai" && (!settings.apiKey || !settings.model)
+      ? "设置保存了，但 AI 识别还缺模型名或 Key"
+      : "设置保存好了");
+  }
 });
 
 /* ---------- 网页版：加到桌面、离线打开 ---------- */
@@ -1429,12 +1484,8 @@ document.querySelector("#removeBgBtn")?.addEventListener("click", () => {
 });
 document.querySelector("#saveAppearanceBtn")?.addEventListener("click", () => {
   savedAppearance = { ...draftAppearance };
-  try {
-    safeStorage.set(APPEARANCE_KEY, JSON.stringify(savedAppearance));
-    showToast("设置保存好了");
-  } catch {
-    showToast("背景图太大了存不下，换一张小一点的");
-  }
+  const stored = safeStorage.set(APPEARANCE_KEY, JSON.stringify(savedAppearance));
+  showToast(stored ? "设置保存好了" : "浏览器存储空间不足，外观设置未能保存；请换小一点的背景图");
   appearanceEls.dialog.close();
 });
 
