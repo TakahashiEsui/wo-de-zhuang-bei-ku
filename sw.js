@@ -1,4 +1,4 @@
-const CACHE_NAME = "wo-de-zhuang-bei-ku-v0.23.0";
+const CACHE_NAME = "wo-de-zhuang-bei-ku-v0.23.1";
 const FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
